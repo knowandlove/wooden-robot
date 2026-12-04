@@ -193,5 +193,5 @@ Jason decided this in chat with Claude. Software should read this before plannin
 - **Locked:** before building, agents research current best practice for the thing being built and say whether it
   beats what they already planned.
 - **Locked (Jason, same day):** the Yoga-managed reasoning worker, not OpenAI-managed delegation.
-- **Candidate (Claude's recommendation, awaiting Jason):** the memory hub is its own page in the robot app with a small
-  local database file on the Yoga; Jason's existing mem0 store stays separate, and only memories he picks are copied in.
+- **Locked (Jason, 4 Dec):** the memory hub is its own page in the robot app with a small
+  local database file on the Yoga; Jason's existing mem0 store stays separate, and only memories he picks are copied in (one-way, no automatic sync; confirm the import is practical first).
