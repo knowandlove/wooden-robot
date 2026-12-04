@@ -51,6 +51,11 @@ function installMediaFakes() {
     inputLevel: 0,
     outputLevel: 0,
     micDenied: false,
+    playbackDenied: false,
+    playCalls: 0,
+    pauseCalls: 0,
+    statsRejected: false,
+    statsCalls: 0,
     mediaCalls: 0,
     stoppedInputTracks: 0,
     contextsCreated: 0,
@@ -61,6 +66,7 @@ function installMediaFakes() {
     sentEvents: [],
     peers: [],
     streams: [],
+    players: [],
   });
   function emit(target, type, properties = {}) {
     const event = new Event(type);
@@ -95,6 +101,26 @@ function installMediaFakes() {
     }
   }
   window.MediaStream = Stream;
+  window.Audio = class extends EventTarget {
+    constructor() {
+      super();
+      this.muted = false;
+      this.autoplay = false;
+      this.srcObject = null;
+      this.paused = true;
+      mock.players.push(this);
+    }
+    async play() {
+      mock.playCalls++;
+      if (mock.playbackDenied)
+        throw new DOMException("Mock audio playback denied", "NotAllowedError");
+      this.paused = false;
+    }
+    pause() {
+      mock.pauseCalls++;
+      this.paused = true;
+    }
+  };
   Object.defineProperty(navigator, "mediaDevices", {
     configurable: true,
     value: {
@@ -107,18 +133,20 @@ function installMediaFakes() {
     },
   });
   class AudioNode {
-    constructor(side) {
+    constructor(side, stream) {
       this.side = side;
+      this.stream = stream;
       this.connections = [];
     }
     connect(destination) {
       this.connections.push(destination);
-      if (this.side) destination.setSide(this.side);
+      if (this.side) destination.setSide(this.side, this.stream);
       return destination;
     }
-    setSide(side) {
+    setSide(side, stream) {
       this.side = side;
-      for (const node of this.connections) node.setSide(side);
+      this.stream = stream;
+      for (const node of this.connections) node.setSide(side, stream);
     }
     disconnect() {
       this.connections = [];
@@ -132,12 +160,23 @@ function installMediaFakes() {
     get frequencyBinCount() {
       return this.fftSize / 2;
     }
+    get level() {
+      if (this.side === "input") return mock.inputLevel;
+      // Edge does not advance this remote RTC graph until a media element plays
+      // the same stream. Keeping that element muted avoids doubled audio output.
+      return mock.players.some(
+        (player) =>
+          player.muted && !player.paused && player.srcObject === this.stream,
+      )
+        ? mock.outputLevel
+        : 0;
+    }
     getFloatTimeDomainData(array) {
-      const level = this.side === "input" ? mock.inputLevel : mock.outputLevel;
+      const level = this.level;
       for (let i = 0; i < array.length; i++) array[i] = i % 2 ? level : -level;
     }
     getByteTimeDomainData(array) {
-      const level = this.side === "input" ? mock.inputLevel : mock.outputLevel;
+      const level = this.level;
       for (let i = 0; i < array.length; i++)
         array[i] = 128 + (i % 2 ? 1 : -1) * level * 127;
     }
@@ -163,7 +202,7 @@ function installMediaFakes() {
       emit(this, "statechange");
     }
     createMediaStreamSource(stream) {
-      return new AudioNode(stream.getAudioTracks()[0]?.side);
+      return new AudioNode(stream.getAudioTracks()[0]?.side, stream);
     }
     createAnalyser() {
       return new Analyser();
@@ -257,6 +296,60 @@ function installMediaFakes() {
           }),
         0,
       );
+    }
+    async getStats() {
+      mock.statsCalls++;
+      if (mock.statsRejected)
+        throw new Error("Mock WebRTC statistics unavailable");
+      return new Map([
+        [
+          "inbound-audio",
+          {
+            type: "inbound-rtp",
+            kind: "audio",
+            bytesReceived: 4242,
+            totalAudioEnergy: 0.75,
+            deviceId: "DO_NOT_SEND_DEVICE",
+            transcript: "DO_NOT_SEND_TRANSCRIPT",
+          },
+        ],
+        [
+          "outbound-audio",
+          {
+            type: "outbound-rtp",
+            kind: "audio",
+            bytesReceived: 100000,
+            totalAudioEnergy: 100,
+          },
+        ],
+        [
+          "inbound-video",
+          {
+            type: "inbound-rtp",
+            kind: "video",
+            bytesReceived: 200000,
+            totalAudioEnergy: 200,
+          },
+        ],
+        [
+          "negative-audio",
+          {
+            type: "inbound-rtp",
+            kind: "audio",
+            bytesReceived: -100,
+            totalAudioEnergy: -1,
+          },
+        ],
+        [
+          "nonfinite-audio",
+          {
+            type: "inbound-rtp",
+            kind: "audio",
+            bytesReceived: Number.NaN,
+            totalAudioEnergy: Number.POSITIVE_INFINITY,
+          },
+        ],
+      ]);
     }
     close() {
       if (this.connectionState === "closed") return;
@@ -438,6 +531,9 @@ async function fixture(options = {}) {
         return (
           m.contextsCreated === m.contextsClosed &&
           m.peersCreated === m.peersClosed &&
+          m.players.every(
+            (player) => player.paused && player.srcObject === null,
+          ) &&
           m.streams.every((stream) =>
             stream
               .getAudioTracks()
@@ -508,6 +604,11 @@ try {
         window.voiceMock.outputLevel = 0.2;
       });
       await f.phase("speaking");
+      assert.equal(
+        await f.page.evaluate(() => window.voiceMock.playCalls),
+        1,
+        "Remote WebRTC playback is explicitly started",
+      );
       await f.page.waitForTimeout(2100);
       assert.ok(
         f.record.heartbeats.some((beat) => beat.inputActive === true),
@@ -516,6 +617,21 @@ try {
       assert.ok(
         f.record.heartbeats.some((beat) => beat.outputActive === true),
         "Heartbeat reports audible playback",
+      );
+      assert.deepEqual(
+        f.record.heartbeats.at(-1).diagnostics,
+        {
+          audioState: "running",
+          connectionState: "connected",
+          receivedBytes: 4242,
+          receivedEnergy: 0.75,
+          outputTrack: true,
+        },
+        "Diagnostics include only valid inbound-audio counters and playback state",
+      );
+      assert.ok(
+        !JSON.stringify(f.record.heartbeats).includes("DO_NOT_SEND"),
+        "Diagnostics exclude device identifiers and transcripts",
       );
       await f.end.click();
       await f.cleaned();
@@ -553,6 +669,63 @@ try {
       );
       console.log(
         "PASS idle capture prevention, measured listening/thinking/speaking, heartbeat, tap cleanup, black full-bleed face",
+      );
+    } finally {
+      await f.close();
+    }
+  }
+  {
+    const f = await fixture();
+    try {
+      await f.page.evaluate(() => {
+        window.voiceMock.statsRejected = true;
+      });
+      await f.start.click();
+      await f.connected();
+      await f.page.waitForTimeout(2200);
+      assert.ok(await f.page.evaluate(() => window.voiceMock.statsCalls > 0));
+      assert.ok(
+        f.record.heartbeats.length > 0,
+        "Heartbeat still runs when WebRTC statistics are unavailable",
+      );
+      assert.equal(
+        f.record.stops.length,
+        0,
+        "Unavailable diagnostics never terminate voice",
+      );
+      await f.end.click();
+      await f.cleaned();
+      console.log("PASS unavailable WebRTC diagnostics leave voice connected");
+    } finally {
+      await f.close();
+    }
+  }
+  {
+    const f = await fixture();
+    try {
+      await f.page.evaluate(() => {
+        window.voiceMock.playbackDenied = true;
+      });
+      await f.start.click();
+      await f.page.waitForFunction(() => window.voiceMock.playCalls === 1);
+      await f.cleaned();
+      await f.start.waitFor();
+      assert.equal(
+        await f.page.evaluate(() => window.voiceMock.stoppedInputTracks),
+        1,
+      );
+      assert.ok(
+        f.record.stops.some((stop) => stop.id === "mock-session-1"),
+        "Denied output playback closes the paid session",
+      );
+      await f.page.waitForTimeout(1200);
+      assert.equal(
+        f.record.creates.length,
+        1,
+        "Denied output playback never retries automatically",
+      );
+      console.log(
+        "PASS denied audio playback closes microphone, session, and retained media stream",
       );
     } finally {
       await f.close();

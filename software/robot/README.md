@@ -158,12 +158,16 @@ npx playwright install chromium
 npm run build
 npm run test:browser
 npm run test:voice-browser
+npm run test:voice-playback-browser
 npm run test:local-access
 ```
 
 The voice browser suite runs only Next.js on port 3110, mocks all API/media/WebRTC
 traffic, and never starts a core or reads the voice key file. Core voice tests use
 fake clocks and providers to check deadlines, billing reservations, and recovery.
+The playback suite uses the real face hook and real browser WebRTC/Web Audio with
+generated tones and intercepted APIs on port 3111. It opens no microphone and
+makes no provider calls; browser sound is muted during the test.
 The local-access suite starts isolated production servers with no API key and
 checks pairing, origin enforcement, revoked streams and cookie expiry/restart.
 

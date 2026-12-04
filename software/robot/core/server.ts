@@ -123,6 +123,7 @@ const server = createServer(async (req, res) => {
               id: input.id,
               inputActive: input.inputActive,
               outputActive: input.outputActive,
+              diagnostics: input.diagnostics,
             }),
           );
         }

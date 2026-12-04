@@ -50,7 +50,39 @@ type Runtime = {
   starting: boolean;
   started: Promise<void>;
   resolveStarted: () => void;
+  diagnostics: VoiceDiagnostics;
 };
+export type VoiceStopReason =
+  | "quiet"
+  | "deadline"
+  | "heartbeat"
+  | "explicit"
+  | "shutdown"
+  | "delegation"
+  | "provider_error"
+  | "provider_closed"
+  | "connection_lost";
+type ProviderCloseReason =
+  | "close_requested"
+  | "expired"
+  | "content"
+  | "remote_hangup"
+  | "connection_lost";
+export interface VoiceDiagnostics {
+  hadInput: boolean;
+  hadOutput: boolean;
+  providerInputDetected: boolean;
+  providerOutputDetected: boolean;
+  audioState?: "running" | "suspended" | "closed" | "interrupted";
+  connectionState?:
+    "new" | "connecting" | "connected" | "disconnected" | "failed" | "closed";
+  receivedBytes?: number;
+  receivedEnergy?: number;
+  outputTrack?: boolean;
+  stopReason?: VoiceStopReason;
+  providerCloseReason?: ProviderCloseReason;
+  providerErrorCode?: string;
+}
 export interface VoiceStatus {
   configured: boolean;
   available: boolean;
@@ -63,6 +95,7 @@ export interface VoiceStatus {
   sessionMinutes: number;
   timezone: string;
   message?: string;
+  diagnostics?: VoiceDiagnostics;
 }
 export interface VoiceStartResult {
   id: string;
@@ -114,6 +147,40 @@ function dayAt(time: number, timezone: string): string {
 function validSeconds(value: unknown): value is number {
   return typeof value === "number" && Number.isFinite(value) && value >= 0;
 }
+function browserDiagnostics(value: unknown): Partial<VoiceDiagnostics> {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return {};
+  const input = value as Record<string, unknown>;
+  const result: Partial<VoiceDiagnostics> = {};
+  if (
+    typeof input.audioState === "string" &&
+    ["running", "suspended", "closed", "interrupted"].includes(input.audioState)
+  )
+    result.audioState = input.audioState as VoiceDiagnostics["audioState"];
+  if (
+    typeof input.connectionState === "string" &&
+    [
+      "new",
+      "connecting",
+      "connected",
+      "disconnected",
+      "failed",
+      "closed",
+    ].includes(input.connectionState)
+  )
+    result.connectionState =
+      input.connectionState as VoiceDiagnostics["connectionState"];
+  if (
+    validSeconds(input.receivedBytes) &&
+    Number.isInteger(input.receivedBytes) &&
+    input.receivedBytes <= 1e12
+  )
+    result.receivedBytes = input.receivedBytes;
+  if (validSeconds(input.receivedEnergy) && input.receivedEnergy <= 1e9)
+    result.receivedEnergy = input.receivedEnergy;
+  if (typeof input.outputTrack === "boolean")
+    result.outputTrack = input.outputTrack;
+  return result;
+}
 function validateLedger(value: unknown): Ledger {
   const ledger = value as Ledger;
   if (
@@ -157,6 +224,8 @@ export class VoiceManager {
   private readonly closeTimeoutMs: number;
   private ledger: Ledger = { version: 1, days: {} };
   private runtime?: Runtime;
+  // Last session metadata only; never serialized into the usage ledger.
+  private diagnostics?: VoiceDiagnostics;
   private fault = false;
   private stopped = false;
   private timer?: ReturnType<typeof setInterval>;
@@ -255,6 +324,7 @@ export class VoiceManager {
       idleSeconds: config.idleSeconds,
       sessionMinutes: config.sessionMinutes,
       timezone: config.timezone,
+      ...(this.diagnostics ? { diagnostics: { ...this.diagnostics } } : {}),
       ...(invalid
         ? {
             message:
@@ -349,7 +419,7 @@ export class VoiceManager {
         this.stopped ||
         this.now() >= pending.deadline
       ) {
-        await this.close(runtime);
+        await this.close(runtime, "deadline");
         throw new VoiceError(
           "session_ended",
           "The voice session ended before it connected.",
@@ -369,6 +439,7 @@ export class VoiceManager {
       };
     } catch (error) {
       if (error instanceof VoiceCreationRejected && !pending.providerId) {
+        runtime.diagnostics.stopReason ??= "provider_error";
         delete this.ledger.pending;
         this.runtime = undefined;
         this.save();
@@ -382,7 +453,7 @@ export class VoiceManager {
             /* Retain reservation. */
           }
         }
-        await this.close(runtime);
+        await this.close(runtime, "provider_error");
       }
       throw new VoiceError(
         "session_failed",
@@ -399,6 +470,7 @@ export class VoiceManager {
     id: string;
     inputActive: boolean;
     outputActive: boolean;
+    diagnostics?: unknown;
   }): VoiceStatus {
     const runtime = this.runtime;
     if (
@@ -417,6 +489,9 @@ export class VoiceManager {
     )
       throw new VoiceError("invalid_activity", "Invalid voice activity.", 400);
     runtime.lastHeartbeat = this.now();
+    runtime.diagnostics.hadInput ||= input.inputActive;
+    runtime.diagnostics.hadOutput ||= input.outputActive;
+    Object.assign(runtime.diagnostics, browserDiagnostics(input.diagnostics));
     if (input.inputActive || input.outputActive)
       runtime.lastActivity = this.now();
     return this.status();
@@ -426,7 +501,9 @@ export class VoiceManager {
     const runtime = this.runtime;
     if (runtime && (id === undefined || runtime.pending.id === id)) {
       runtime.cancelRequested = true;
-      if (runtime.pending.phase !== "creating") await this.close(runtime);
+      runtime.diagnostics.stopReason ??= "explicit";
+      if (runtime.pending.phase !== "creating")
+        await this.close(runtime, "explicit");
     }
     return this.status();
   }
@@ -438,9 +515,10 @@ export class VoiceManager {
     if (this.runtime) {
       const runtime = this.runtime;
       runtime.cancelRequested = true;
+      runtime.diagnostics.stopReason ??= "shutdown";
       // Let an in-flight POST reveal its ID so it can be closed instead of orphaned.
       if (runtime.starting) await runtime.started;
-      await this.close(runtime);
+      await this.close(runtime, "shutdown");
     }
   }
 
@@ -452,7 +530,7 @@ export class VoiceManager {
     try {
       config = readConfig(this.configPath);
     } catch {
-      await this.close(runtime);
+      await this.close(runtime, "provider_error");
       return;
     }
     const p = runtime.pending;
@@ -461,22 +539,30 @@ export class VoiceManager {
     const dailyRemaining =
       config.dailyMinutes * 60 - (this.ledger.days[p.day] ?? 0);
     const elapsed = (now - p.startedAt) / 1000;
-    const shouldClose =
-      this.fault ||
-      !config.apiKey ||
+    const deadlineReached =
       day !== p.day ||
       now < p.startedAt ||
       now >= p.deadline ||
       elapsed >=
         Math.min(dailyRemaining, config.sessionMinutes * 60) -
           CLOSE_GRACE_SECONDS ||
-      p.observedSeconds >= dailyRemaining - CLOSE_GRACE_SECONDS ||
-      (p.phase !== "creating" &&
-        (now - runtime.lastHeartbeat >= HEARTBEAT_SECONDS * 1000 ||
-          now - runtime.lastActivity >= config.idleSeconds * 1000));
-    if (shouldClose) {
+      p.observedSeconds >= dailyRemaining - CLOSE_GRACE_SECONDS;
+    const reason: VoiceStopReason | undefined =
+      this.fault || !config.apiKey
+        ? "provider_error"
+        : deadlineReached
+          ? "deadline"
+          : p.phase !== "creating" &&
+              now - runtime.lastHeartbeat >= HEARTBEAT_SECONDS * 1000
+            ? "heartbeat"
+            : p.phase !== "creating" &&
+                now - runtime.lastActivity >= config.idleSeconds * 1000
+              ? "quiet"
+              : undefined;
+    if (reason) {
       runtime.cancelRequested = true;
-      if (p.phase !== "creating") await this.close(runtime);
+      runtime.diagnostics.stopReason ??= reason;
+      if (p.phase !== "creating") await this.close(runtime, reason);
     }
   }
 
@@ -489,6 +575,13 @@ export class VoiceManager {
     const started = new Promise<void>((resolve) => {
       resolveStarted = resolve;
     });
+    const diagnostics: VoiceDiagnostics = {
+      hadInput: false,
+      hadOutput: false,
+      providerInputDetected: false,
+      providerOutputDetected: false,
+    };
+    this.diagnostics = diagnostics;
     return {
       pending,
       apiKey,
@@ -500,6 +593,7 @@ export class VoiceManager {
       starting: false,
       started,
       resolveStarted,
+      diagnostics,
     };
   }
 
@@ -509,7 +603,8 @@ export class VoiceManager {
       id: runtime.pending.providerId!,
       onEvent: (event) => this.event(runtime, event),
       onDisconnect: () => {
-        if (this.ledger.pending === runtime.pending) void this.close(runtime);
+        if (this.ledger.pending === runtime.pending)
+          void this.close(runtime, "connection_lost");
       },
     });
     if (this.ledger.pending !== runtime.pending) runtime.connection.dispose();
@@ -517,6 +612,16 @@ export class VoiceManager {
 
   private event(runtime: Runtime, event: VoiceProviderEvent) {
     if (this.ledger.pending !== runtime.pending) return;
+    if (
+      event.type === "session.input_audio.append" ||
+      event.type === "session.input_transcript.delta"
+    )
+      runtime.diagnostics.providerInputDetected = true;
+    if (
+      event.type === "session.output_audio.delta" ||
+      event.type === "session.output_transcript.delta"
+    )
+      runtime.diagnostics.providerOutputDetected = true;
     const seconds = event.usage?.seconds;
     if (
       validSeconds(seconds) &&
@@ -530,10 +635,28 @@ export class VoiceManager {
       try {
         this.save();
       } catch {
-        void this.close(runtime);
+        void this.close(runtime, "provider_error");
       }
     }
     if (event.type === "session.closed") {
+      if (
+        typeof event.reason === "string" &&
+        [
+          "close_requested",
+          "expired",
+          "content",
+          "remote_hangup",
+          "connection_lost",
+        ].includes(event.reason)
+      )
+        runtime.diagnostics.providerCloseReason =
+          event.reason as ProviderCloseReason;
+      runtime.diagnostics.stopReason ??=
+        event.reason === "connection_lost"
+          ? "connection_lost"
+          : event.reason === "expired"
+            ? "deadline"
+            : "provider_closed";
       if (!validSeconds(seconds)) {
         this.markUncertain(runtime);
         runtime.resolveClosed();
@@ -563,8 +686,17 @@ export class VoiceManager {
       event.type === "session.delegation.created" ||
       event.type === "error"
     ) {
+      if (
+        event.type === "error" &&
+        typeof event.error?.code === "string" &&
+        /^[A-Za-z0-9_]{1,64}$/.test(event.error.code)
+      )
+        runtime.diagnostics.providerErrorCode = event.error.code;
       // v1 has no reasoning backend or tools; never leave unsupported work pending.
-      void this.close(runtime);
+      void this.close(
+        runtime,
+        event.type === "error" ? "provider_error" : "delegation",
+      );
     }
   }
 
@@ -579,8 +711,9 @@ export class VoiceManager {
     runtime.connection?.dispose();
   }
 
-  private close(runtime: Runtime): Promise<void> {
+  private close(runtime: Runtime, reason: VoiceStopReason): Promise<void> {
     runtime.cancelRequested = true;
+    runtime.diagnostics.stopReason ??= reason;
     if (runtime.stopPromise) return runtime.stopPromise;
     // Defer the body so synchronous mock/final events cannot re-enter close().
     runtime.stopPromise = Promise.resolve().then(async () => {
@@ -627,7 +760,7 @@ export class VoiceManager {
       const runtime = this.makeRuntime(pending, config.apiKey);
       this.runtime = runtime;
       await this.attach(runtime);
-      await this.close(runtime);
+      await this.close(runtime, "shutdown");
     } catch {
       if (this.runtime) this.markUncertain(this.runtime);
     }

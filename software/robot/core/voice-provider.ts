@@ -3,6 +3,8 @@ import WebSocket from "ws";
 export interface VoiceProviderEvent {
   type: string;
   usage?: { seconds?: number };
+  reason?: unknown;
+  error?: { code?: unknown };
 }
 export interface VoiceConnection {
   closeSession(): void;

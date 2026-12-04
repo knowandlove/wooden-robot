@@ -26,6 +26,7 @@ interface RunningVoice {
   channel?: RTCDataChannel;
   microphone?: MediaStream;
   audio?: AudioContext;
+  playback?: HTMLAudioElement;
   gain?: GainNode;
   inputMeter?: AnalyserNode;
   outputMeter?: AnalyserNode;
@@ -40,6 +41,8 @@ interface RunningVoice {
   heartbeatPending: boolean;
   inputSinceHeartbeat: boolean;
   outputSinceHeartbeat: boolean;
+  receivedBytes: number;
+  receivedEnergy: number;
   closed: Promise<void>;
   markClosed: () => void;
   closing?: Promise<void>;
@@ -78,6 +81,51 @@ async function closeServer(id: string) {
   await request("stop", { id });
 }
 
+async function audioDiagnostics(run: RunningVoice) {
+  // Observe transport counters only: no recordings, transcripts, device IDs, or
+  // SDP. A slow/unsupported stats call must not hold up the spend-guard heartbeat.
+  let timeout: ReturnType<typeof setTimeout> | undefined;
+  try {
+    const report = await Promise.race([
+      run.peer?.getStats(),
+      new Promise<undefined>((resolve) => {
+        timeout = setTimeout(() => resolve(undefined), 500);
+      }),
+    ]);
+    if (report) {
+      let bytes = 0;
+      let energy = 0;
+      report.forEach((stat) => {
+        if (
+          stat.type !== "inbound-rtp" ||
+          (stat.kind !== "audio" && stat.mediaType !== "audio")
+        )
+          return;
+        if (Number.isFinite(stat.bytesReceived) && stat.bytesReceived >= 0)
+          bytes += stat.bytesReceived;
+        if (
+          Number.isFinite(stat.totalAudioEnergy) &&
+          stat.totalAudioEnergy >= 0
+        )
+          energy += stat.totalAudioEnergy;
+      });
+      if (Number.isFinite(bytes)) run.receivedBytes = bytes;
+      if (Number.isFinite(energy)) run.receivedEnergy = energy;
+    }
+  } catch {
+    // Audio and its safety timers do not depend on diagnostic support.
+  } finally {
+    clearTimeout(timeout);
+  }
+  return {
+    audioState: run.audio?.state ?? "closed",
+    connectionState: run.peer?.connectionState ?? "closed",
+    receivedBytes: run.receivedBytes,
+    receivedEnergy: run.receivedEnergy,
+    outputTrack: Boolean(run.outputMeter),
+  };
+}
+
 /** A tap owns one short-lived voice connection. Nothing captures audio at rest. */
 export function useLiveVoice({
   enabled,
@@ -105,6 +153,8 @@ export function useLiveVoice({
     clearTimeout(run.setupTimeout);
     clearTimeout(run.deadlineTimeout);
     run.microphone?.getTracks().forEach((track) => track.stop());
+    run.playback?.pause();
+    if (run.playback) run.playback.srcObject = null;
     run.nodes.forEach((node) => {
       try {
         node.disconnect();
@@ -127,6 +177,7 @@ export function useLiveVoice({
       if (run.closing) return run.closing;
       run.cancelled = true;
       run.microphone?.getTracks().forEach((track) => track.stop());
+      run.playback?.pause();
       if (run.gain) run.gain.gain.value = 0;
       clearInterval(run.sample);
       clearTimeout(run.setupTimeout);
@@ -276,6 +327,8 @@ export function useLiveVoice({
       heartbeatPending: false,
       inputSinceHeartbeat: false,
       outputSinceHeartbeat: false,
+      receivedBytes: 0,
+      receivedEnergy: 0,
       idleSeconds: current.status.idleSeconds,
       closed: new Promise<void>((resolve) => {
         markClosed = resolve;
@@ -333,9 +386,8 @@ export function useLiveVoice({
       peer.addEventListener("track", (event) => {
         if (run.cancelled) return;
         if (run.outputMeter) return;
-        const source = audio.createMediaStreamSource(
-          new MediaStream([event.track]),
-        );
+        const remote = new MediaStream([event.track]);
+        const source = audio.createMediaStreamSource(remote);
         const gain = audio.createGain();
         gain.gain.value = Math.max(0, Math.min(1, options.current.volume));
         const meter = audio.createAnalyser();
@@ -346,6 +398,17 @@ export function useLiveVoice({
         run.nodes.push(source, gain, meter);
         run.outputMeter = meter;
         run.gain = gain;
+        // Edge/Chromium needs a playing media element to drive its remote WebRTC
+        // audio renderer. Keep it muted: the graph above owns volume and playback.
+        const playback = new Audio();
+        playback.muted = true;
+        playback.autoplay = true;
+        playback.srcObject = remote;
+        run.playback = playback;
+        void playback.play().catch(() => {
+          if (!run.cancelled)
+            void finish(run, "Speaker playback is unavailable. Tap to retry.");
+        });
       });
       peer.addEventListener("connectionstatechange", () => {
         if (
@@ -489,8 +552,13 @@ export function useLiveVoice({
           };
           run.inputSinceHeartbeat = false;
           run.outputSinceHeartbeat = false;
-          void request("heartbeat", activity)
-            .then((next: VoiceStatus) => {
+          void audioDiagnostics(run)
+            .then((diagnostics) => {
+              if (run.cancelled) return;
+              return request("heartbeat", { ...activity, diagnostics });
+            })
+            .then((next: VoiceStatus | undefined) => {
+              if (!next) return;
               if (!run.cancelled && next.active === false)
                 void finish(
                   run,

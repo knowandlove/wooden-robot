@@ -135,6 +135,15 @@ ready, manually check microphone permission, default input/output routing, model
 access, audible replies, the three face states, tap-to-end, and quiet shutdown on
 the Yoga. The physical microphone/provider check is still pending.
 
+For silent replies, authenticated `/api/voice/status` includes temporary audio
+diagnostics: browser connection/playback state, received byte/energy counters,
+whether input/output activity was detected, and the session's stop reason.
+These values contain no audio, transcripts, device IDs or credentials and are
+not saved to disk. Provider activity flags alone do not prove audible speech;
+compare them with the browser's output activity and the physical speaker check.
+Chromium can report zero received energy while the muted WebRTC playback driver
+feeds audible Web Audio output; `hadOutput` is the relevant local signal.
+
 ## Enable login startup after the manual check
 
 Only after the physical face works, run the following. Registration can be done

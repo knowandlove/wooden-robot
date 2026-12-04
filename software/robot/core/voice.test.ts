@@ -183,6 +183,7 @@ test("server closes after 30 seconds of actual quiet despite live browser heartb
     }
     assert.equal(f.provider.closes, 1);
     assert.equal(f.manager.status().active, false);
+    assert.equal(f.manager.status().diagnostics?.stopReason, "quiet");
   } finally {
     await f.cleanup();
   }
@@ -205,6 +206,7 @@ test("audio activity extends quiet timeout but missing heartbeat closes within 1
     f.advance(15);
     await f.manager.checkLimits();
     assert.equal(f.provider.closes, 1);
+    assert.equal(f.manager.status().diagnostics?.stopReason, "heartbeat");
   } finally {
     await f.cleanup();
   }
@@ -223,6 +225,7 @@ test("session deadline and cap reduction are enforced by the server", async () =
     });
     await f.manager.checkLimits();
     assert.equal(f.provider.closes, 1);
+    assert.equal(f.manager.status().diagnostics?.stopReason, "deadline");
     await f.start();
     f.config("ROBOT_VOICE_DAILY_MINUTES=0\n");
     await f.manager.checkLimits();
@@ -328,6 +331,7 @@ test("unsupported delegation closes instead of creating a paid backend request",
     await flush();
     assert.equal(f.provider.closes, 1);
     assert.equal(f.manager.status().active, false);
+    assert.equal(f.manager.status().diagnostics?.stopReason, "delegation");
   } finally {
     await f.cleanup();
   }
@@ -350,6 +354,7 @@ test("shutdown during creation waits for the provider ID and confirms closure", 
     assert.equal(f.manager.status().active, false);
     assert.equal(f.manager.status().uncertain, false);
     assert.equal(f.manager.status().usedSeconds, 15);
+    assert.equal(f.manager.status().diagnostics?.stopReason, "shutdown");
   } finally {
     release();
     await f.cleanup();
@@ -394,6 +399,130 @@ test("corrupt usage ledger is preserved and disables creation", async () => {
     assert.equal(readFileSync(path, "utf8"), "{broken");
     assert.equal(f.provider.creates, 0);
     await restarted.shutdown();
+  } finally {
+    await f.cleanup();
+  }
+});
+
+test("audio diagnostics are bounded metadata, latch activity and remain only in memory", async () => {
+  const f = fixture();
+  try {
+    const session = await f.start();
+    f.manager.heartbeat({
+      id: session.id,
+      inputActive: true,
+      outputActive: true,
+      diagnostics: {
+        audioState: "running",
+        connectionState: "connected",
+        receivedBytes: 1280,
+        receivedEnergy: 0.42,
+        outputTrack: true,
+        transcript: "private-text-fixture",
+        apiKey: "private-key-fixture",
+      },
+    });
+    f.manager.heartbeat({
+      id: session.id,
+      inputActive: false,
+      outputActive: false,
+      diagnostics: {
+        audioState: ["suspended"],
+        connectionState: "private-text-fixture",
+        receivedBytes: Infinity,
+        receivedEnergy: -1,
+        outputTrack: "private-key-fixture",
+        stopReason: "shutdown",
+      },
+    });
+    f.provider.events!({ type: "session.input_transcript.delta" });
+    f.provider.events!({ type: "session.output_audio.delta" });
+    const before = f.manager.status().diagnostics!;
+    assert.deepEqual(before, {
+      hadInput: true,
+      hadOutput: true,
+      providerInputDetected: true,
+      providerOutputDetected: true,
+      audioState: "running",
+      connectionState: "connected",
+      receivedBytes: 1280,
+      receivedEnergy: 0.42,
+      outputTrack: true,
+    });
+    before.hadInput = false;
+    assert.equal(f.manager.status().diagnostics?.hadInput, true);
+    await f.manager.stop(session.id);
+    assert.equal(f.manager.status().diagnostics?.stopReason, "explicit");
+    assert.equal(f.manager.status().diagnostics?.providerOutputDetected, true);
+    const ledger = readFileSync(join(f.directory, "voice-usage.json"), "utf8");
+    for (const value of [
+      "diagnostics",
+      "hadInput",
+      "receivedBytes",
+      "private-text-fixture",
+      "private-key-fixture",
+    ])
+      assert.equal(ledger.includes(value), false);
+    assert.equal(
+      JSON.stringify(f.manager.status()).includes("private-"),
+      false,
+    );
+    const next = await f.start();
+    assert.deepEqual(f.manager.status().diagnostics, {
+      hadInput: false,
+      hadOutput: false,
+      providerInputDetected: false,
+      providerOutputDetected: false,
+    });
+    await f.manager.stop(next.id);
+  } finally {
+    await f.cleanup();
+  }
+});
+
+test("provider closure records only documented reason and bounded error code", async () => {
+  const f = fixture();
+  try {
+    await f.start();
+    f.provider.events!({
+      type: "session.closed",
+      reason: "connection_lost",
+      usage: { seconds: 16 },
+    });
+    assert.equal(
+      f.manager.status().diagnostics?.providerCloseReason,
+      "connection_lost",
+    );
+    assert.equal(f.manager.status().diagnostics?.stopReason, "connection_lost");
+    await f.start();
+    f.provider.events!({
+      type: "error",
+      error: { code: "invalid_client_event" },
+    });
+    await flush();
+    assert.equal(
+      f.manager.status().diagnostics?.providerErrorCode,
+      "invalid_client_event",
+    );
+    assert.equal(f.manager.status().diagnostics?.stopReason, "provider_error");
+    await f.start();
+    f.provider.events!({
+      type: "error",
+      error: { code: "private text https://example.invalid/key" },
+    });
+    await flush();
+    assert.equal(f.manager.status().diagnostics?.providerErrorCode, undefined);
+    await f.start();
+    f.provider.events!({
+      type: "session.closed",
+      reason: ["expired"],
+      usage: { seconds: 1 },
+    });
+    assert.equal(
+      f.manager.status().diagnostics?.providerCloseReason,
+      undefined,
+    );
+    assert.equal(f.manager.status().diagnostics?.stopReason, "provider_closed");
   } finally {
     await f.cleanup();
   }
