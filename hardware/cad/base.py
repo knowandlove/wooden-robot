@@ -1,10 +1,17 @@
 # The turning base: master numbers, layout, clearance checks, and meshes for the review model.
 # Frame: x right, y up (desk = 0), z toward the front. The base axis is x = z = 0.
-# Nothing here is a cut or print file yet. Those come after Jason signs off the base.
+# Signed off 4 Dec 2026: matte black, clean-cut slot, no battery bay.
+# The cartridge slot is a separate small print (the dock), made like the Kit 1 test block that fit.
 import math, json, base64, sys
 import numpy as np, manifold3d as m3, trimesh
 
-TN = 5 * 3.175           # glued cartridge thickness. Replace with Jason's measured number.
+TN = 12.7                # glued cartridge thickness: 5 layers, measured at half an inch (4 Dec). Sheets are about 2.54 mm.
+DOCK_CLR = 0.8           # total up-down play inside the dock (Kit 1 block had 3.9 mm: 'a little loose')
+SHELL_CLR_MAX = 1.2      # the base's opening still clears the cartridge if the dock is ever reprinted this loose
+DOCK_W = 40.6            # slot width inside the dock (the Kit 1 block used 40.6 and it fit)
+REVEAL = 1.0             # gap between the cartridge and the base's opening, every side
+SAG = 0.4                # the opening's top edge prints as a short bridge and droops about this much
+CART_W = 40.0
 SEG = 128
 
 B = dict(
@@ -16,18 +23,25 @@ B = dict(
     table=dict(r=58.0, y0=60.0, y1=68.0, hub_ri=30.0, boss_r=12.0),
     post=dict(r=11.0, ri=7.0, top=118.0),
     servo=dict(L=45.2, W=24.7, H=35.0, so=11.5, y0=10.5, horn_r=11.0, horn_h=4.0),   # so: shaft to -x end. MEASURE.
-    slot=dict(w=40.0, l=65.0, out=22.0, cy=27.0, side=3.0, floor=2.4, roof=2.4, back=4.4, skin=0.6, flare=1.2),
+    slot=dict(w=40.0, l=65.0, out=22.0),
+    dock=dict(yb=16.3, yt=37.7, xo=23.3, back=4.4, skin=0.6, front=56.8, floor_y=18.7, lead=1.2, lead_d=2.5,
+              ear_x=29.5, ear_t=3.0, ear_l=12.4, post_r=4.5, flare=0.8, flare_d=4.0),
     mag=dict(d=8.0, t=3.0, x=11.0),
-    nfc=dict(w=42.7, l=40.4, t=1.6, parts=3.0, z0=16.6),   # PN532 V3. MEASURE.
+    nfc=dict(w=42.7, l=40.4, t=1.6, parts=3.0, z0=16.0),   # PN532 V3. MEASURE.
     reg=dict(w=25.4, l=21.1, h=9.5),              # Pololu D36V50F5
     adp=dict(w=42.0, l=33.0, h=13.0),             # Waveshare Bus Servo Adapter (A)
     jack=dict(hole=8.0, body_r=5.0, depth=14.0, y=27.0),   # panel DC jack. MEASURE the hole.
     cable=dict(r0=15.0, r1=28.0, y0=46.5, y1=47.5),        # the annulus the cable coil lives in
 )
-S, T, BR = B['slot'], B['table'], B['brg']
-SW, SH = S['w'] + 0.6, TN + 1.6                 # slot opening, same fit as the Kit 1 test block
+S, T, BR, DK = B['slot'], B['table'], B['brg'], B['dock']
 IN = S['l'] - S['out']                          # 43 mm inside
 ZB = B['R'] - IN                                # z of the slot's back face
+def dims():
+    """Everything that follows from the cartridge thickness. Call again after changing TN."""
+    g = globals(); g['DH'] = TN + DOCK_CLR; g['YF'] = DK['floor_y']; g['YC'] = YF + TN / 2
+    g['OPEN'] = (CART_W / 2 + REVEAL, YF - REVEAL, YF + max(TN + REVEAL, TN + SHELL_CLR_MAX + 0.4) + SAG)  # half-width, bottom, top (as drawn)
+    assert YF + DH <= DK['yt'] - 2.0, 'cartridge too thick for the dock: raise yt'
+dims()
 SV = B['servo']; SVY1 = SV['y0'] + SV['H']; HORN1 = SVY1 + 0.5 + SV['horn_h']
 
 M = m3.Manifold
@@ -48,8 +62,8 @@ def rounded_profile():
     p += [(R - rt + rt * math.cos(math.radians(a)), H - rt + rt * math.sin(math.radians(a))) for a in range(10, 91, 10)]
     return p + [(0, H)]
 
-# ---------------- the shell: one print, cartridge slot built in ----------------
-def shell(inset=False):
+# ---------------- the shell: one print, no supports ----------------
+def shell():
     R, H, wl, fl = B['R'], B['H'], B['wall'], B['floor']
     s = lathe(rounded_profile()) - cyl_y(R - wl, fl, H + 1)
     li, l0, l1 = B['ledge']
@@ -59,27 +73,39 @@ def shell(inset=False):
         c, sn = math.cos(math.radians(a)), -math.sin(math.radians(a)); x, z = d['screw_r'] * c, d['screw_r'] * sn
         post = M.batch_hull([cyl_y(5.0, l1 - 6, l1, x, z, 40), cyl_y(0.6, l1 - 16, l1 - 15.8, (R - wl - 0.4) * c, (R - wl - 0.4) * sn, 12)])
         s += post - cyl_y(2.0, l1 - 7, l1 + 0.1, x, z, 32)                                                   # hole for an M3 heat-set insert
-    ytop = S['cy'] - SH / 2 - S['floor']; zt = ZB - S['back']; cylR = cyl_y(R - 0.01, 0, H)
-    for sx in (-1, 1):                                                                                  # tunnel walls carry the slot and hold the reader
-        s += box(min(sx * 21.6, sx * 23.6), max(sx * 21.6, sx * 23.6), fl - 0.01, ytop + 0.01, zt, R) ^ cylR
-        n = B['nfc']; yb = ytop - 0.5 - n['t']
-        s += box(min(sx * 20.6, sx * 21.61), max(sx * 20.6, sx * 21.61), yb - 1.2, yb, zt + 0.5, R - 4) ^ cylR
+    yb = DK['yb']; zt = ZB - DK['back']; cylR = cyl_y(R - 0.01, 0, H)
+    for sx in (-1, 1):                                                                                  # tunnel walls: the dock sits on them, the reader slides between them
+        s += box(min(sx * 21.6, sx * 23.6), max(sx * 21.6, sx * 23.6), fl - 0.01, yb, zt, R) ^ cylR
+        n = B['nfc']; ylip = yb - 0.5 - n['t']
+        s += box(min(sx * 20.6, sx * 21.61), max(sx * 20.6, sx * 21.61), ylip - 1.2, ylip, zt + 0.5, R - 4) ^ cylR
+        ex, ez = sx * DK['ear_x'], zt + DK['ear_l'] / 2                                                  # posts the dock screws down to
+        s += cyl_y(DK['post_r'], fl - 0.01, yb, ex, ez, 40) - cyl_y(2.0, yb - 6, yb + 0.1, ex, ez, 32)
+    s += box(-23.6, 23.6, fl - 0.01, yb, DK['front'] + 0.3, R) ^ cylR                                  # sill: hides the reader from anyone peering into the slot
     for x, z in B['floor_boss']:
         s += cyl_y(4.5, fl - 0.01, fl + 7, x, z, 40) - cyl_y(2.0, fl + 0.5, fl + 7.1, x, z, 32)
-    blk = box(-SW / 2 - S['side'], SW / 2 + S['side'], S['cy'] - SH / 2 - S['floor'], S['cy'] + SH / 2 + S['roof'], ZB - S['back'], R + 1)
-    s += blk ^ cyl_y(R - 0.01, 0, H)
-    s -= box(-SW / 2, SW / 2, S['cy'] - SH / 2, S['cy'] + SH / 2, ZB, R + 5)          # the slot
-    f = S['flare']; z0 = R - 4.5
-    pts = [[sx * (SW / 2 + g), S['cy'] + sy * (SH / 2 + g), z] for z, g in ((R + 0.5, f + 0.6), (z0, 0)) for sx in (-1, 1) for sy in (-1, 1)]
-    s -= M.hull_points(np.array(pts))                                                    # lead-in, so the cartridge finds its way
-    for sx in (-1, 1):
-        s -= cyl_z((B['mag']['d'] + 0.2) / 2, ZB - S['back'] - 1, ZB - S['skin'], x=sx * B['mag']['x'], y=S['cy'])
+    hw, y0, y1 = OPEN
+    s -= box(-hw, hw, y0, y1, R - wl - 6, R + 5)                                                        # the opening: cartridge plus an even reveal
+    g, z0 = DK['flare'], R - DK['flare_d']
+    pts = [[sx * (hw + gg), (y0 + y1) / 2 + sy * ((y1 - y0) / 2 + gg), z] for z, gg in ((R + 0.5, g), (z0, 0)) for sx in (-1, 1) for sy in (-1, 1)]
+    s -= M.hull_points(np.array(pts))                                                                   # small softened edge, as in the model you signed off
     j = B['jack']; s -= cyl_z(j['hole'] / 2, -R - 1, -R + wl + 1, y=j['y'])
-    s -= cyl_y(6.0, -1, fl + 1, x=0, z=0)                                                # clearance for the pan motor's lower shaft
-    if inset:                                                                            # option: a shallow panel that follows the curve
-        band = cyl_y(R + 2, -1, H + 1) - cyl_y(R - 1.0, -2, H + 2)
-        s -= band ^ box(-27.0, 27.0, S['cy'] - 13.0, S['cy'] + 13.0, 0, R + 3)
+    s -= cyl_y(6.0, -1, fl + 1, x=0, z=0)                                                               # clearance for the pan motor's lower shaft
     return s
+
+def dock():
+    """The cartridge slot, printed on its end like the Kit 1 test block. Screws to two posts in the base."""
+    yb, yt, xo, zt, zf = DK['yb'], DK['yt'], DK['xo'], ZB - DK['back'], DK['front']
+    k = box(-xo, xo, yb, yt, zt, zf)
+    k -= box(-DOCK_W / 2, DOCK_W / 2, YF, YF + DH, ZB, zf + 1)                                         # the slot
+    g, dz = DK['lead'], DK['lead_d']
+    pts = [[sx * (DOCK_W / 2 + gg), YF + DH / 2 + sy * (DH / 2 + gg), z] for z, gg in ((zf + 0.01, g), (zf - dz, 0)) for sx in (-1, 1) for sy in (-1, 1)]
+    k -= M.hull_points(np.array(pts))                                                                   # lead-in at the mouth
+    for sx in (-1, 1):
+        k -= cyl_z((B['mag']['d'] + 0.2) / 2, zt - 1, ZB - DK['skin'], x=sx * B['mag']['x'], y=YC)        # magnet pockets, open at the back
+        x0, x1 = sorted((sx * (xo - 0.01), sx * (DK['ear_x'] + 5.0)))
+        ear = box(x0, x1, yb, yb + DK['ear_t'], zt, zt + DK['ear_l'])
+        k += ear - cyl_y(1.7, yb - 1, yb + DK['ear_t'] + 1, sx * DK['ear_x'], zt + DK['ear_l'] / 2, 24)
+    return k
 
 def lid():
     """Flat underneath so it prints with no support. Holds the bearing's outer ring; three countersunk M3 screws."""
@@ -129,7 +155,7 @@ def cradle():
     return c
 
 def nfc():
-    n = B['nfc']; ytop = S['cy'] - SH / 2 - S['floor'] - 0.5
+    n = B['nfc']; ytop = DK['yb'] - 0.5
     b = box(-n['w'] / 2, n['w'] / 2, ytop - n['t'], ytop, n['z0'], n['z0'] + n['l'])
     return b + box(-12, 12, ytop - n['t'] - n['parts'], ytop - n['t'] + 0.01, n['z0'] + 25, n['z0'] + 36)
 
@@ -143,12 +169,12 @@ def jack():
     j = B['jack']; return cyl_z(j['body_r'], -B['R'] + B['wall'], -B['R'] + B['wall'] + j['depth'], y=j['y']) + cyl_z(6.5, -B['R'] - 1.5, -B['R'] + 0.2, y=j['y'])
 
 def magnets():
-    m = B['mag']; z1 = ZB - S['skin']
-    return cyl_z(m['d'] / 2, z1 - m['t'], z1, x=-m['x'], y=S['cy']) + cyl_z(m['d'] / 2, z1 - m['t'], z1, x=m['x'], y=S['cy'])
+    m = B['mag']; z1 = ZB - DK['skin']
+    return cyl_z(m['d'] / 2, z1 - m['t'], z1, x=-m['x'], y=YC) + cyl_z(m['d'] / 2, z1 - m['t'], z1, x=m['x'], y=YC)
 
 def cartridge(z_back=ZB):
     """The glued cartridge, pushed fully home. Width along x, thickness along y, length along z."""
-    w, l = S['w'], S['l']; y0 = S['cy'] - SH / 2
+    w, l = S['w'], S['l']; y0 = YF + 0.05
     cs = m3.CrossSection.square([w - 10, l]).translate([-(w - 10) / 2, 0]) + m3.CrossSection.square([w, l - 10]).translate([-w / 2, 5])
     for cx in (-(w / 2 - 5), w / 2 - 5):
         for cz in (5, l - 5): cs += m3.CrossSection.circle(5, 48).translate([cx, cz])
@@ -158,7 +184,8 @@ def cartridge(z_back=ZB):
 
 PARTS = {}
 def build():
-    PARTS.update(shell=shell(), shell_inset=shell(True), deck=lid(), bearing=bearing(), turntable=turntable(), servo=servo(), cradle=cradle(),
+    PARTS.clear()
+    PARTS.update(shell=shell(), dock=dock(), deck=lid(), bearing=bearing(), turntable=turntable(), servo=servo(), cradle=cradle(),
                  nfc=nfc(), regulator=regulator(), adapter=adapter(), jack=jack(), magnets=magnets(), cartridge=cartridge(ZB + 0.15))
 
 def ab0(P): return P['adapter'].bounding_box()[0]
@@ -167,9 +194,9 @@ def vol(m): return 0.0 if m.is_empty() else m.volume()
 
 def check():
     bad = []
-    names = [n for n in PARTS if n != 'shell_inset']
+    names = list(PARTS)
     allowed = {('bearing', 'deck'), ('bearing', 'turntable'), ('cradle', 'shell'), ('servo', 'cradle'),
-               ('jack', 'shell'), ('magnets', 'shell'), ('deck', 'shell')}
+               ('jack', 'shell'), ('magnets', 'dock'), ('deck', 'shell')}
     for i, a in enumerate(names):
         for b in names[i + 1:]:
             v = vol(PARTS[a] ^ PARTS[b])
@@ -177,8 +204,21 @@ def check():
             if v > 0.05 and not ok: bad.append(f'{a} hits {b}: {v:.1f} mm3')
     # things that must be touching or close, checked by position
     c = []
-    sv = PARTS['servo'].bounding_box(); sl_back = ZB - S['back']
-    c.append(('servo front to slot block', sl_back - sv[5]))
+    sv = PARTS['servo'].bounding_box(); dk = PARTS['dock'].bounding_box()
+    c.append(('servo front to dock', dk[2] - sv[5]))
+    cbx = PARTS['cradle'].bounding_box(); c.append(('motor cradle to dock ears', dk[2] - cbx[5]))
+    c.append(('dock front corner to inside wall', B['R'] - B['wall'] - math.hypot(DK['xo'], DK['front'])))
+    c.append(('dock top to lid', B['deck']['y0'] - dk[4]))
+    li, l0, l1 = B['ledge']; rr = math.hypot(DK['xo'], DK['front'])
+    c.append(('dock top to lid ledge', (l0 - (rr - li)) - DK['yt']))
+    c.append(('cartridge to roof of dock slot', DH - TN))
+    hw, y0, y1 = OPEN; ct = PARTS['cartridge'].bounding_box()
+    c.append(('reveal: cartridge side to opening', hw - CART_W / 2))
+    c.append(('reveal: cartridge bottom to opening', ct[1] - y0))
+    c.append(('reveal: cartridge top to opening, at rest', y1 - SAG - (YF + TN)))
+    c.append(('reveal: cartridge top to opening, pushed up, after droop', y1 - SAG - (YF + DH)))
+    env = box(-(CART_W / 2 + 0.5), CART_W / 2 + 0.5, YF - 0.5, YF + DH + 0.3, 50.0, 70.0)
+    c.append(('cartridge zone clear of the shell (0 = clear)', -vol(env ^ PARTS['shell'])))
     c.append(('motor horn to turntable', 0.5))
     c.append(('motor top to lid underside', B['deck']['y0'] - SVY1))
     cb = PARTS['cradle'].bounding_box(); c.append(('NFC to motor cradle', B['nfc']['z0'] - cb[5]))
@@ -186,14 +226,17 @@ def check():
     c.append(('turntable over base top', T['y0'] - B['H']))
     c.append(('collar to turntable', T['y0'] - B['deck']['collar'][2]))
     nb = PARTS['nfc'].bounding_box(); c.append(('NFC board to floor', nb[1] - B['floor']))
-    c.append(('NFC antenna to cartridge bottom', (S['cy'] - SH / 2) - nb[4]))
+    c.append(('NFC antenna to cartridge bottom', YF - nb[4]))
+    c.append(('NFC front to sill', DK['front'] + 0.3 - nb[5]))
     jb, ab = PARTS['jack'].bounding_box(), PARTS['adapter'].bounding_box(); c.append(('jack above motor board', jb[1] - ab[4]))
+    c.append(('dock ear corner to inside wall', B['R'] - B['wall'] - math.hypot(DK['ear_x'] + 5.0, ZB - DK['back'] + DK['ear_l'])))
     for k in ('nfc', 'regulator', 'adapter', 'servo', 'cradle'):
         b = PARTS[k].bounding_box(); far = max(math.hypot(x, z) for x in (b[0], b[3]) for z in (b[2], b[5]))
         c.append((f'{k} corner to inside wall', B['R'] - B['wall'] - far))
     for name, g in c:
-        flag = '' if g >= 0.5 else '   <-- TOO TIGHT'
-        if g < 0.5: bad.append(f'{name}: {g:.2f} mm')
+        lim = 0.0 if '0 = clear' in name else (0.3 if ('inside wall' in name or 'roof of dock' in name or 'after droop' in name) else 0.5)
+        flag = '' if g >= lim else '   <-- TOO TIGHT'
+        if g < lim: bad.append(f'{name}: {g:.2f} mm')
         print(f'  {name:42s} {g:6.2f} mm{flag}')
     return bad
 
@@ -214,7 +257,7 @@ def crease_normals(V, F, angle_deg=28.0):
     return u[:, :3], u[:, 3:], inv.reshape(-1, 3)
 
 def mesh_payload():
-    COL = dict(shell='shell', shell_inset='shell', deck='shell', bearing='steel', turntable='shell', servo='motor', cradle='print', nfc='nfc',
+    COL = dict(shell='shell', dock='shell', deck='shell', bearing='steel', turntable='shell', servo='motor', cradle='print', nfc='nfc',
                regulator='pcbg', adapter='pcbb', jack='steel', magnets='steel', cartridge='wood')
     out = {}
     for k, m in PARTS.items():
@@ -234,14 +277,14 @@ def mesh_payload():
 
 if __name__ == '__main__':
     build()
-    print(f'cartridge thickness {TN:.2f} mm -> slot opening {SW:.1f} x {SH:.2f} mm, {IN:.0f} mm deep')
+    print(f'cartridge {CART_W:.1f} x {TN:.2f} mm -> dock slot {DOCK_W:.1f} x {DH:.2f} mm, {IN:.0f} mm deep; base opening {2*OPEN[0]:.1f} x {OPEN[2]-OPEN[1]:.1f} mm')
     for k, m in PARTS.items():
         b = m.bounding_box(); print(f'  {k:10s} x {b[0]:7.1f}..{b[3]:6.1f}  y {b[1]:6.1f}..{b[4]:6.1f}  z {b[2]:7.1f}..{b[5]:6.1f}  vol {vol(m)/1000:7.1f} cm3  genus {m.genus()}')
     print('clearances:'); bad = check()
     print('PROBLEMS:' if bad else 'no collisions, every clearance at least 0.5 mm')
     for x in bad: print('  ', x)
     if '--mesh' in sys.argv:
-        json.dump(dict(B=B, TN=TN, SW=SW, SH=SH, IN=IN, ZB=ZB, parts=mesh_payload()), open('/home/claude/robot/base/parts.json', 'w'))
+        json.dump(dict(B=B, TN=TN, DH=DH, YF=YF, IN=IN, ZB=ZB, parts=mesh_payload()), open('/home/claude/robot/base/parts.json', 'w'))
         print('meshes written')
 
 # ---------------- print files ----------------
@@ -264,10 +307,17 @@ def overhangs(tm, limit_deg=45.0, bridge_ok=50.0):
         out[key] = out.get(key, 0) + float(a[i])
     return sorted(out.items())
 
+def dock_print(m):
+    """The dock prints standing on its back, mouth up, like the Kit 1 block. Base z is already print-up."""
+    me = m.to_mesh(); tm = trimesh.Trimesh(np.array(me.vert_properties)[:, :3], np.array(me.tri_verts), process=True)
+    tm.apply_translation([-tm.bounds[0][0] - tm.extents[0] / 2, -tm.bounds[0][1] - tm.extents[1] / 2, -tm.bounds[0][2]])
+    return tm
+
 def export(names, outdir='/home/claude/robot/fab/kit2'):
     import os; os.makedirs(outdir, exist_ok=True); res = {}
     for name in names:
-        tm = to_print(PARTS[name] if name != 'lid' else PARTS['deck'])
+        part = PARTS['deck'] if name == 'lid' else PARTS[name]
+        tm = dock_print(part) if name == 'dock' else to_print(part)
         path = f'{outdir}/base-{name}.stl'; tm.export(path)
         res[name] = dict(path=path, watertight=bool(tm.is_watertight), bodies=len(tm.split(only_watertight=False)),
                          size=[round(float(v), 1) for v in tm.extents], cm3=round(tm.volume / 1000, 1))

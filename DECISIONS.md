@@ -7,8 +7,8 @@ Append only. Nothing moves to **Locked** without Jason saying so.
 - Half-dome form: louvred 200 mm wooden sphere behind a thick wood-framed 7"
   screen, on a black cylindrical turntable base. 8 inches deep.
 - Whole rings for the dome — 18 boards, one ring per board.
-- Wooden **cartridges**, not tokens. 40 × 65 × 15 mm, five glued basswood
-  layers, slide into a slot in the front of the base, magnetic snap, 22 mm
+- Wooden **cartridges**, not tokens. 40 × 65 × 12.7 mm (half an inch: five glued
+  basswood layers; Jason's sheets measure about 2.54 mm, not 3 mm), slide into a slot in the front of the base, magnetic snap, 22 mm
   left sticking out. Hand-painted labels with a bold icon on the bottom third
   (the part that stays visible when loaded).
 - Head does **not** move to accept a cartridge. Rejected as unnecessary motion.
@@ -27,6 +27,9 @@ Append only. Nothing moves to **Locked** without Jason saying so.
   coils around the centre, so it never pulls. Cartridge reader in a tunnel under
   the slot, 5V power board and motor board on the floor at the back, power socket
   at the back. Every print is made without supports.
+- Cartridge slot is its own small print (4 Dec), made standing up like the Kit 1
+  test block that fit, and screwed in behind the base's opening. Fit changes mean
+  reprinting only that part. Dome spacers are 6.92 mm to suit 2.54 mm sheets.
 
 ## Candidates
 
