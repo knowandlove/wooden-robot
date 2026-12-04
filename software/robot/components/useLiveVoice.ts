@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { RobotState } from "../shared/types";
 import type { CaptureState, VoiceLevels } from "../shared/voice-state";
+import type { ReasoningStatus } from "../core/reasoning";
 
 interface VoiceStatus {
   configured: boolean;
@@ -16,6 +17,7 @@ interface VoiceStatus {
   sessionMinutes: number;
   timezone: string;
   message?: string;
+  reasoning?: ReasoningStatus;
 }
 type Phase = "idle" | "connecting" | "active" | "closing";
 interface RunningVoice {
@@ -637,11 +639,19 @@ export function useLiveVoice({
         if (inputActive) run.lastInput = now;
         if (outputActive) run.lastOutput = now;
         if (inputActive || outputActive) run.lastActivity = now;
+        const reasoning = options.current.status?.reasoning;
+        // Backend status is bounded by server deadlines. Keep local hard deadline
+        // and heartbeat watchdog intact; a pause must not cut off admitted work.
+        const pendingWork =
+          reasoning?.working || reasoning?.state === "delivering";
+        if (pendingWork) run.lastActivity = now;
         if (run.ready && mounted.current) {
           setState(
             outputActive || now - run.lastOutput < 180
               ? "speaking"
-              : "listening",
+              : reasoning?.working
+                ? "thinking"
+                : "listening",
           );
         }
         if (run.ready && now - run.lastActivity >= run.idleSeconds * 1000) {
@@ -665,6 +675,7 @@ export function useLiveVoice({
             })
             .then((next: VoiceStatus | undefined) => {
               if (!next) return;
+              if (!run.cancelled && mounted.current) setStatus(next);
               if (!run.cancelled && next.active === false)
                 void finish(
                   run,

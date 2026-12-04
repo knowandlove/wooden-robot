@@ -71,8 +71,11 @@ action; preserve it for diagnosis. Paid usage ledgers are never changed by it.
   support redundant text/icon cues and reduced-motion behavior.
 
 Compared with the earlier roadmap, this delivers capture truth and audio-driven
-expression first. Explicit reasoning/delegation status still needs an actual
-worker lifecycle before a truthful live thinking indicator can be built.
+expression first. The stacked [reasoning increment](REASONING.md) adds a thinking
+expression from the worker's actual `reasoning.working` status. Microphone capture
+remains an independent indicator throughout thinking, delivery, and playback.
+The helper is disabled until explicitly configured; gaps in speech never
+manufacture thinking.
 
 ## Verification and physical acceptance
 

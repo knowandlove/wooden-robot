@@ -15,6 +15,8 @@ import {
   type VoiceProvider,
   type VoiceProviderEvent,
 } from "./voice-provider";
+import { ReasoningManager, type ReasoningStatus } from "./reasoning";
+import type { ReasoningProvider } from "./reasoning-provider";
 
 const MINIMUM_SECONDS = 15;
 const CLOSE_GRACE_SECONDS = 10;
@@ -96,6 +98,7 @@ export interface VoiceStatus {
   timezone: string;
   message?: string;
   diagnostics?: VoiceDiagnostics;
+  reasoning: ReasoningStatus;
 }
 export interface VoiceStartResult {
   id: string;
@@ -230,6 +233,7 @@ export class VoiceManager {
   private stopped = false;
   private timer?: ReturnType<typeof setInterval>;
   private readonly recovery: Promise<void>;
+  private readonly reasoning: ReasoningManager;
 
   constructor(options: {
     dataDirectory: string;
@@ -238,12 +242,25 @@ export class VoiceManager {
     now?: () => number;
     checkIntervalMs?: number;
     closeTimeoutMs?: number;
+    reasoningProvider?: ReasoningProvider;
+    reasoningSettleMs?: number;
+    reasoningWorkMs?: number;
+    reasoningAckMs?: number;
   }) {
     this.configPath = options.configPath;
     this.provider = options.provider ?? new OpenAILiveProvider();
     this.now = options.now ?? Date.now;
     this.closeTimeoutMs = options.closeTimeoutMs ?? CLOSE_GRACE_SECONDS * 1000;
     this.ledgerPath = join(options.dataDirectory, "voice-usage.json");
+    this.reasoning = new ReasoningManager({
+      dataDirectory: options.dataDirectory,
+      configPath: options.configPath,
+      provider: options.reasoningProvider,
+      now: this.now,
+      settleMs: options.reasoningSettleMs,
+      workMs: options.reasoningWorkMs,
+      ackMs: options.reasoningAckMs,
+    });
     try {
       mkdirSync(options.dataDirectory, { recursive: true, mode: 0o700 });
       if (existsSync(this.ledgerPath))
@@ -324,6 +341,7 @@ export class VoiceManager {
       idleSeconds: config.idleSeconds,
       sessionMinutes: config.sessionMinutes,
       timezone: config.timezone,
+      reasoning: this.reasoning.status(),
       ...(this.diagnostics ? { diagnostics: { ...this.diagnostics } } : {}),
       ...(invalid
         ? {
@@ -398,7 +416,7 @@ export class VoiceManager {
       const creation = this.provider.create({
         apiKey: config.apiKey,
         sdp: input.sdp,
-        instructions: input.instructions,
+        instructions: `${input.instructions}\n\nBackchannel policy: Use brief, natural listening cues sparingly.\nInterruption policy: Yield when a person interrupts and listen to the correction.\nDelegation policy: Delegate careful reasoning and corrections to a running reasoning task to the backend. The backend answers text questions only; it cannot browse, save memories, use tools, set timers, or control devices. Ask a short clarification when the request is unclear. Do not delegate greetings or repeat a still-current answer. Do not guess a backend result or claim an action succeeded. If the backend is unavailable, explain that briefly and keep the conversation open.`,
         onSessionId: (id) => {
           pending.providerId = id;
           this.save();
@@ -524,6 +542,7 @@ export class VoiceManager {
 
   /** Also callable with an injected clock in tests; production runs this every second. */
   async checkLimits(): Promise<void> {
+    this.reasoning.checkLimits();
     const runtime = this.runtime;
     if (!runtime || runtime.stopPromise) return;
     let config: Config;
@@ -556,6 +575,7 @@ export class VoiceManager {
               now - runtime.lastHeartbeat >= HEARTBEAT_SECONDS * 1000
             ? "heartbeat"
             : p.phase !== "creating" &&
+                !this.reasoning.busy() &&
                 now - runtime.lastActivity >= config.idleSeconds * 1000
               ? "quiet"
               : undefined;
@@ -608,10 +628,29 @@ export class VoiceManager {
       },
     });
     if (this.ledger.pending !== runtime.pending) runtime.connection.dispose();
+    else if (!runtime.cancelRequested)
+      this.reasoning.beginSession({
+        id: runtime.pending.id,
+        apiKey: runtime.apiKey,
+        deadline: runtime.pending.deadline,
+        send: (event) => {
+          if (
+            this.runtime !== runtime ||
+            runtime.cancelRequested ||
+            !runtime.connection?.sendContext
+          )
+            throw new Error("Voice context connection unavailable.");
+          runtime.connection.sendContext(event);
+        },
+        onActivity: () => {
+          runtime.lastActivity = this.now();
+        },
+      });
   }
 
   private event(runtime: Runtime, event: VoiceProviderEvent) {
     if (this.ledger.pending !== runtime.pending) return;
+    const handledByReasoning = this.reasoning.event(event);
     if (
       event.type === "session.input_audio.append" ||
       event.type === "session.input_transcript.delta"
@@ -639,6 +678,7 @@ export class VoiceManager {
       }
     }
     if (event.type === "session.closed") {
+      this.reasoning.endSession(runtime.pending.id);
       if (
         typeof event.reason === "string" &&
         [
@@ -683,8 +723,8 @@ export class VoiceManager {
       runtime.connection?.dispose();
       if (!this.ledger.pending) this.runtime = undefined;
     } else if (
-      event.type === "session.delegation.created" ||
-      event.type === "error"
+      !handledByReasoning &&
+      (event.type === "session.delegation.created" || event.type === "error")
     ) {
       if (
         event.type === "error" &&
@@ -692,7 +732,7 @@ export class VoiceManager {
         /^[A-Za-z0-9_]{1,64}$/.test(event.error.code)
       )
         runtime.diagnostics.providerErrorCode = event.error.code;
-      // v1 has no reasoning backend or tools; never leave unsupported work pending.
+      // Unsupported targets and uncorrelated provider errors still fail closed.
       void this.close(
         runtime,
         event.type === "error" ? "provider_error" : "delegation",
@@ -712,6 +752,7 @@ export class VoiceManager {
   }
 
   private close(runtime: Runtime, reason: VoiceStopReason): Promise<void> {
+    this.reasoning.endSession(runtime.pending.id);
     runtime.cancelRequested = true;
     runtime.diagnostics.stopReason ??= reason;
     if (runtime.stopPromise) return runtime.stopPromise;

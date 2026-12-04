@@ -9,7 +9,9 @@ import {
   VoiceCreationRejected,
   type VoiceProvider,
   type VoiceProviderEvent,
+  type VoiceContextEvent,
 } from "./voice-provider";
+import type { ReasoningProvider, ReasoningResult } from "./reasoning-provider";
 
 const flush = () => new Promise((resolve) => setImmediate(resolve));
 class FakeProvider implements VoiceProvider {
@@ -21,6 +23,7 @@ class FakeProvider implements VoiceProvider {
   rejectCreate?: Error;
   createGate?: Promise<void>;
   events?: (event: VoiceProviderEvent) => void;
+  context: VoiceContextEvent[] = [];
   async create(input: Parameters<VoiceProvider["create"]>[0]) {
     this.creates++;
     if (this.createGate) await this.createGate;
@@ -32,6 +35,9 @@ class FakeProvider implements VoiceProvider {
     this.attaches++;
     this.events = input.onEvent;
     return {
+      sendContext: (event: VoiceContextEvent) => {
+        this.context.push(event);
+      },
       closeSession: () => {
         this.closes++;
         if (this.confirmClose)
@@ -44,7 +50,32 @@ class FakeProvider implements VoiceProvider {
     };
   }
 }
-function fixture(extra = "") {
+class FakeReasoning implements ReasoningProvider {
+  calls: Array<Parameters<ReasoningProvider["run"]>[0]> = [];
+  complete?: (result: ReasoningResult) => void;
+  async run(input: Parameters<ReasoningProvider["run"]>[0]) {
+    this.calls.push(input);
+    return new Promise<ReasoningResult>((resolve) => {
+      this.complete = resolve;
+    });
+  }
+}
+const reasoningResult: ReasoningResult = {
+  id: "resp_integration",
+  model: "gpt-6-luna",
+  service_tier: "default",
+  status: "completed",
+  output: [
+    {
+      type: "message",
+      role: "assistant",
+      status: "completed",
+      content: [{ type: "output_text", text: "Four." }],
+    },
+  ],
+  usage: { input_tokens: 2000, output_tokens: 10 },
+};
+function fixture(extra = "", reasoningProvider?: ReasoningProvider) {
   const directory = mkdtempSync(join(tmpdir(), "robot-voice-test-"));
   const configPath = join(directory, "voice.env");
   const provider = new FakeProvider();
@@ -63,6 +94,9 @@ function fixture(extra = "") {
       now: () => time,
       checkIntervalMs: 0,
       closeTimeoutMs: 2,
+      reasoningProvider,
+      reasoningSettleMs: 1,
+      reasoningAckMs: 100,
     });
   const manager = make();
   return {
@@ -90,6 +124,112 @@ function fixture(extra = "") {
     },
   };
 }
+
+test("valid client delegation stays open when reasoning is disabled", async () => {
+  const backend = new FakeReasoning();
+  const f = fixture("", backend);
+  try {
+    const started = await f.start();
+    f.provider.events!({
+      type: "session.delegation.created",
+      delegation: { id: "del_valid", target: "client" },
+    });
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    assert.equal(f.provider.closes, 0);
+    assert.equal(f.manager.status().active, true);
+    assert.equal(backend.calls.length, 0);
+    assert.match(f.provider.context[0].content, /isn't enabled/);
+    await f.manager.stop(started.id);
+  } finally {
+    await f.cleanup();
+  }
+});
+
+test("bounded reasoning defers quiet closure and its result gets a fresh quiet period", async () => {
+  const backend = new FakeReasoning();
+  const f = fixture(
+    "ROBOT_REASONING_ENABLED=true\nROBOT_VOICE_IDLE_SECONDS=5\n",
+    backend,
+  );
+  try {
+    const started = await f.start();
+    f.provider.events!({
+      type: "session.input_transcript.delta",
+      event_id: "input_one",
+      delta: "What is two plus two?",
+      start_ms: 0,
+      end_ms: 100,
+    });
+    f.provider.events!({
+      type: "session.delegation.created",
+      delegation: { id: "del_valid", target: "client" },
+    });
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    assert.equal(f.manager.status().reasoning.working, true);
+    f.advance(6);
+    f.manager.heartbeat({
+      id: started.id,
+      inputActive: false,
+      outputActive: false,
+    });
+    await f.manager.checkLimits();
+    assert.equal(f.provider.closes, 0);
+    backend.complete!(reasoningResult);
+    await flush();
+    const commentary = f.provider.context[0];
+    assert.equal(commentary.content, "Four.");
+    f.provider.events!({
+      type: "session.commentary.appended",
+      client_event_id: commentary.event_id,
+    });
+    assert.equal(f.manager.status().reasoning.working, false);
+    f.advance(4);
+    await f.manager.checkLimits();
+    assert.equal(f.provider.closes, 0);
+    f.advance(1);
+    await f.manager.checkLimits();
+    assert.equal(f.provider.closes, 1);
+  } finally {
+    await f.cleanup();
+  }
+});
+
+test("hard session deadline cancels reasoning and cannot deliver a late result", async () => {
+  const backend = new FakeReasoning();
+  const f = fixture(
+    "ROBOT_REASONING_ENABLED=true\nROBOT_VOICE_SESSION_MINUTES=0.5\n",
+    backend,
+  );
+  try {
+    const started = await f.start();
+    f.provider.events!({
+      type: "session.input_transcript.delta",
+      event_id: "input_one",
+      delta: "Think about a puzzle.",
+      start_ms: 0,
+      end_ms: 100,
+    });
+    f.provider.events!({
+      type: "session.delegation.created",
+      delegation: { id: "del_valid", target: "client" },
+    });
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    f.advance(20);
+    f.manager.heartbeat({
+      id: started.id,
+      inputActive: false,
+      outputActive: false,
+    });
+    await f.manager.checkLimits();
+    assert.equal(backend.calls[0].signal.aborted, true);
+    assert.equal(f.provider.closes, 1);
+    backend.complete!(reasoningResult);
+    await flush();
+    assert.equal(f.provider.context.length, 0);
+  } finally {
+    await f.cleanup();
+  }
+});
 
 test("voice requires a local key and finite bounded configuration; status never returns secrets", async () => {
   const f = fixture();
