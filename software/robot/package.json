@@ -11,6 +11,7 @@
     "test": "tsx --test core/*.test.ts",
     "typecheck": "tsc --noEmit",
     "test:browser": "node tests/browser.mjs",
+    "test:windows": "node --test scripts/windows-hub.test.mjs",
     "format": "prettier --write app components core shared scripts tests",
     "benchmark:zero": "node scripts/benchmark-zero.mjs",
     "test:pi-boot": "bash scripts/test-pi-boot.sh",
