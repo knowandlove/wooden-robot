@@ -209,7 +209,9 @@ Jason decided this in chat with Claude. Software should read this before plannin
 - **Locked:** the listening and talking animations on the face need work; Jason judged them not good enough yet.
 - **Locked:** before building, agents research current best practice for the thing being built and say whether it
   beats what they already planned.
-- **Candidate, not confirmed by Jason:** the Yoga-managed reasoning worker (versus OpenAI-managed delegation).
+- **Locked (Jason, same day):** the Yoga-managed reasoning worker, not OpenAI-managed delegation.
+- **Locked (Jason, 4 Dec):** the memory hub is its own page in the robot app with a small
+  local database file on the Yoga; Jason's existing mem0 store stays separate, and only memories he picks are copied in (one-way, no automatic sync; confirm the import is practical first).
 
 ### Voice implementation follow-up — 4 Dec 2026 (Jason in Codex)
 
@@ -232,3 +234,13 @@ Jason decided this in chat with Claude. Software should read this before plannin
   Make live microphone capture unmistakable during listening and talking. Repeat
   noise, echo and quiet tuning once wood rings surround the mics and the speaker
   sits inside the wooden drum. All new PRs remain drafts; do not merge.
+
+### Memory phone access and key isolation — 4 Dec 2026 (Jason in Codex)
+
+- Jason selected the existing private Tailscale connection for secure phone
+  access to Robot Memory. Implement HTTPS, owner identity checks and app sessions
+  before enabling the endpoint; preserve loopback listeners and local kiosk access.
+- Jason confirmed that the working scoutbot API key belongs to a project that
+  also contains other work. A separate robot project/key is needed for his requested
+  project-level spending isolation, not to add model capabilities. Leave the old
+  project and key intact. The new key stays in the private local environment file.

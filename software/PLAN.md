@@ -427,15 +427,16 @@ plain LAN HTTP port as a shortcut. Any missing software and administrator steps
 must be explained before installation. Desktop and phone access use the same
 database and changes; there is no second phone copy or cloud memory store.
 
-Access proposal after checking this PC: Tailscale is already installed, running
-and signed into an existing private network; Serve is not configured. Recommend
-private HTTPS Serve, with the phone signed into that network, an explicit owner
+Access route selected by Jason after checking this PC: Tailscale is already
+installed, running and signed into an existing private network; Serve is not
+configured. Use private HTTPS Serve, with the phone signed into that network, an explicit owner
 identity allowlist, and a Secure/HttpOnly app session. Validate the exact trusted
 HTTPS origin and owner identity on every protected request, retain CSRF checks
 and revocation, and keep the kiosk's localhost access separate. Never send the
 reusable hub pairing secret to the phone or enable public Funnel. The current
 app only accepts localhost HTTP, so proxy and authentication tests must precede
-enabling Serve. Confirm this access route with Jason before building it.
+enabling Serve. Jason approved this route; implementation and access verification
+must precede activation.
 [Private HTTPS and identity](https://tailscale.com/docs/features/tailscale-serve),
 [phone setup](https://tailscale.com/docs/install/ios)
 
