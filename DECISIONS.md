@@ -195,3 +195,13 @@ Jason decided this in chat with Claude. Software should read this before plannin
 - **Locked (Jason, same day):** the Yoga-managed reasoning worker, not OpenAI-managed delegation.
 - **Locked (Jason, 4 Dec):** the memory hub is its own page in the robot app with a small
   local database file on the Yoga; Jason's existing mem0 store stays separate, and only memories he picks are copied in (one-way, no automatic sync; confirm the import is practical first).
+
+### Body sized from the Yoga — 4 Dec 2026 (hardware, Claude)
+
+- Measured from Jason's photos: the Yoga's air vents and its RGB light ring are both on the underside (light ring
+  about 90-95 mm across, vents out to about 102 mm). The body design keeps them clear: the Yoga stands on an 84 mm
+  pedestal 12.7 mm above a solid pale foot, inside nine spaced rings (161 mm across), with a cap that overlaps the collar.
+  Cut files exist (`hardware/cad/body_fab.py`); Jason has not cut them yet.
+- Jason asked for the power button to stay reachable: there is a window in body ring 4 on the right side.
+- Software note: the underside light might be controllable through Windows Dynamic Lighting (unconfirmed). If it is,
+  the face states (listening, thinking, speaking) could drive it. Jason is checking Settings > Personalization > Dynamic Lighting.
