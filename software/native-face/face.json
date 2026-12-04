@@ -1,0 +1,6 @@
+{
+  "renderer": "native",
+  "brain_url": "http://robot.local:3000",
+  "video_driver": "kmsdrm",
+  "chromium": "chromium"
+}

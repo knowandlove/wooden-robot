@@ -6,6 +6,12 @@ set -euo pipefail
 chromium=$1
 exec 9>"$XDG_RUNTIME_DIR/wooden-robot-kiosk.lock"
 flock -n 9 || { echo 'Another Wooden Robot kiosk already owns the session lock.' >&2; exit 1; }
+# Optional head presentation selector. Absence preserves the existing browser.
+face_config="$HOME/.config/wooden-robot/face.json"
+if [[ -f $face_config ]]; then
+  native_face="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../../native-face" && pwd)/face.py"
+  exec /usr/bin/python3 "$native_face" --config "$face_config"
+fi
 profile="$HOME/.local/share/wooden-robot/chromium-kiosk"
 mkdir -p "$profile"
 chmod 700 "$profile"
