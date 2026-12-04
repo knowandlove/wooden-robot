@@ -1,7 +1,9 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Face from "../components/Face";
 import { useRobot } from "../components/useRobot";
+import { useCaptureStatus } from "../components/useCaptureStatus";
+import MicrophoneStatus from "../components/MicrophoneStatus";
 import type { Cartridge, Command, Mode } from "../shared/types";
 
 const modeIcons: Record<Mode, string> = {
@@ -26,6 +28,12 @@ const emptyCartridge = {
 
 export default function Home() {
   const { robot, connected, error, request, clearError } = useRobot();
+  const captureStatus = useCaptureStatus(connected);
+  const voiceLevels = useRef({ inputLevel: 0, outputLevel: 0 });
+  voiceLevels.current = {
+    inputLevel: captureStatus?.inputLevel ?? 0,
+    outputLevel: captureStatus?.outputLevel ?? 0,
+  };
   const [tab, setTab] = useState("home");
   const [utterance, setUtterance] = useState("");
   const [editor, setEditor] = useState<
@@ -37,6 +45,12 @@ export default function Home() {
   const [tilt, setTilt] = useState(0);
   const [name, setName] = useState("");
   const [notice, setNotice] = useState("");
+  const [captureClosedConfirmed, setCaptureClosedConfirmed] = useState(false);
+  const [resettingCapture, setResettingCapture] = useState(false);
+  const [captureRecoveryNotice, setCaptureRecoveryNotice] = useState("");
+  useEffect(() => {
+    if (captureStatus?.capture !== "unknown") setCaptureClosedConfirmed(false);
+  }, [captureStatus?.capture]);
   useEffect(() => {
     const timer = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(timer);
@@ -56,6 +70,14 @@ export default function Home() {
     ? Math.max(0, Math.ceil((robot.focusEndsAt - now) / 1000))
     : 0;
   const interact = connected && !!robot;
+  const liveVoiceState =
+    captureStatus?.capture === "live"
+      ? !captureStatus.ready
+        ? "connecting"
+        : captureStatus.outputLevel > 0.04
+          ? "speaking"
+          : "listening"
+      : null;
   async function saveCartridge(e: React.FormEvent) {
     e.preventDefault();
     if (!editor || saving) return;
@@ -70,6 +92,20 @@ export default function Home() {
     setEditor({ ...c });
     setTab("cartridges");
   };
+  async function resetStaleCapture() {
+    if (!captureClosedConfirmed || resettingCapture) return;
+    setResettingCapture(true);
+    try {
+      if (await request("/api/voice/capture/reset", { confirmed: true })) {
+        setCaptureClosedConfirmed(false);
+        setCaptureRecoveryNotice(
+          "Stale reports cleared using your confirmation. This does not stop microphones.",
+        );
+      }
+    } finally {
+      setResettingCapture(false);
+    }
+  }
 
   return (
     <div className="app-shell">
@@ -168,9 +204,13 @@ export default function Home() {
                     <div className="robot-stage">
                       <div className="stage-top">
                         <span className="eyebrow">{robot.settings.name}</span>
-                        <span className={`state-chip ${robot.state}`}>
+                        <span
+                          className={`state-chip ${liveVoiceState ?? robot.state}`}
+                        >
                           <span className="dot online" />
-                          {robot.state}
+                          {liveVoiceState
+                            ? `voice: ${liveVoiceState}`
+                            : `simulated ${robot.state}`}
                         </span>
                       </div>
                       <div className="head-stage">
@@ -183,7 +223,22 @@ export default function Home() {
                         />
                         <div className="wooden-head">
                           <Face
-                            state={robot.state}
+                            state={
+                              liveVoiceState
+                                ? liveVoiceState === "connecting"
+                                  ? "idle"
+                                  : liveVoiceState
+                                : robot.state
+                            }
+                            voiceLevels={
+                              captureStatus?.capture === "live"
+                                ? voiceLevels
+                                : undefined
+                            }
+                            connecting={
+                              captureStatus?.capture === "live" &&
+                              !captureStatus.ready
+                            }
                             mood={active?.mode ?? "companion"}
                             pan={robot.devices.servos.pan}
                             tilt={robot.devices.servos.tilt}
@@ -204,9 +259,70 @@ export default function Home() {
                       </div>
                     </div>
                     <div className="conversation card">
+                      {captureStatus?.enabled !== false && (
+                        <div className="voice-monitor" data-voice-monitor>
+                          <MicrophoneStatus
+                            capture={captureStatus?.capture ?? "unknown"}
+                          />
+                          <p>
+                            {captureStatus?.capture === "live"
+                              ? captureStatus.ready
+                                ? "The robot microphone stays live while it listens or speaks. Mute below to end voice."
+                                : "Microphone is live while voice connects. Mute below to stop."
+                              : captureStatus?.capture === "off"
+                                ? "Robot voice capture is off. Tap the physical face to talk."
+                                : captureStatus?.capture === "requesting"
+                                  ? "A robot face is waiting for microphone permission."
+                                  : "Capture status is unknown. Check the robot face; missing updates do not mean its microphone is off."}
+                          </p>
+                          {captureStatus?.capture === "unknown" && (
+                            <div className="capture-recovery">
+                              <p>
+                                Close every robot voice page first, including
+                                other browser windows and devices. Resetting
+                                clears lost reports; it cannot stop or verify an
+                                unknown microphone.
+                              </p>
+                              <label>
+                                <input
+                                  type="checkbox"
+                                  checked={captureClosedConfirmed}
+                                  onChange={(event) =>
+                                    setCaptureClosedConfirmed(
+                                      event.target.checked,
+                                    )
+                                  }
+                                />
+                                All robot voice pages are closed
+                              </label>
+                              <button
+                                type="button"
+                                disabled={
+                                  !connected ||
+                                  !captureClosedConfirmed ||
+                                  resettingCapture
+                                }
+                                onClick={() => void resetStaleCapture()}
+                              >
+                                {resettingCapture
+                                  ? "Resetting…"
+                                  : "Reset stale reports"}
+                              </button>
+                            </div>
+                          )}
+                          {(captureRecoveryNotice ||
+                            (captureStatus?.capture === "off" &&
+                              captureStatus.ownerClearedAt)) && (
+                            <p role="status">
+                              {captureRecoveryNotice ||
+                                "Lost reports were cleared using the owner's confirmation. This does not verify microphone hardware."}
+                            </p>
+                          )}
+                        </div>
+                      )}
                       <div className="section-label">
-                        <span className="eyebrow">RIGHT NOW</span>
-                        <span className="sim-dot">Fake voice</span>
+                        <span className="eyebrow">SIMULATED CONVERSATION</span>
+                        <span className="sim-dot">Typed simulation</span>
                       </div>
                       <h2>
                         {robot.state === "muted"
@@ -291,8 +407,8 @@ export default function Home() {
                           : "◌ Mute microphone"}
                       </button>
                       <small className="helper">
-                        Typed input and timed speech are simulated. No
-                        microphone is recording.
+                        Typed input and timed speech below are simulated. Live
+                        microphone status is shown separately above.
                       </small>
                     </div>
                   </section>

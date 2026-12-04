@@ -4,10 +4,13 @@ import Face from "../../components/Face";
 import { useRobot } from "../../components/useRobot";
 import { useLiveVoice } from "../../components/useLiveVoice";
 import { useLocalAccess } from "../../components/useLocalAccess";
+import { useCaptureStatus } from "../../components/useCaptureStatus";
+import MicrophoneStatus from "../../components/MicrophoneStatus";
 import "./voice.css";
 export default function FacePage() {
   const { robot, connected } = useRobot();
   const access = useLocalAccess();
+  const sharedCapture = useCaptureStatus(access.ready && access.authenticated);
   const voice = useLiveVoice({
     enabled:
       access.ready && access.authenticated && connected && robot !== null,
@@ -63,6 +66,8 @@ export default function FacePage() {
       mood={robot?.devices.screen.mood ?? "companion"}
       fullBleed
       rotation={robot?.devices.screen.rotation === 180 ? 180 : 0}
+      voiceLevels={voice.levels}
+      connecting={voice.phase === "connecting"}
     />
   );
   const notice =
@@ -76,6 +81,20 @@ export default function FacePage() {
           : null);
   return (
     <main className="fullscreen-face" data-voice-phase={voice.phase}>
+      <div className="face-microphone">
+        <MicrophoneStatus
+          capture={
+            voice.capture === "live" || sharedCapture?.capture === "live"
+              ? "live"
+              : !sharedCapture || sharedCapture.capture === "unknown"
+                ? "unknown"
+                : voice.capture === "requesting" ||
+                    sharedCapture.capture === "requesting"
+                  ? "requesting"
+                  : "off"
+          }
+        />
+      </div>
       {voice.configured ? (
         <button
           className="face-voice-target"
