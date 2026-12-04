@@ -182,3 +182,14 @@ Jason decided this in chat with Claude. Software should read this before plannin
 - Screen is still 1024x600, upright, driven from the Yoga. Nothing here changes the face software.
 - Software note: the Yoga's two microphones will sit behind wood rings once the body exists, and the speaker inside
   a wood drum. Noise, echo and quiet-detection tuning should be repeated after the body is built.
+
+### Voice plan answers — 4 Dec 2026 (Jason, in chat with Claude, after reading the PR #9 review)
+
+- **Locked:** the extra reasoning allowance of $0.25 per day is approved.
+- **Locked:** before saving a "remember that" fact, the robot repeats it back and waits for a yes.
+- **Locked:** Jason wants one dedicated memory app where he manages everything the robot knows; it is the memory hub.
+  Where it lives and whether it connects to any memory system he already uses is open.
+- **Locked:** the listening and talking animations on the face need work; Jason judged them not good enough yet.
+- **Locked:** before building, agents research current best practice for the thing being built and say whether it
+  beats what they already planned.
+- **Candidate, not confirmed by Jason:** the Yoga-managed reasoning worker (versus OpenAI-managed delegation).
