@@ -89,3 +89,27 @@ Append only. Nothing moves to **Locked** without Jason saying so.
 6. What does the camera actually earn its place doing?
 7. Glow test never done.
 8. Fit-test coupon results never reported.
+
+## Hub and aux bots (architecture shift) — 4 Dec 2026
+
+Jason decided this in chat with Claude. Software should read this before planning new work.
+
+### Locked
+
+- The Lenovo Yoga Mini (Core Ultra 5, 16 GB, Windows 11) is the **hub brain**. It stays on Windows.
+- The wooden robot we have been building sits on top of the Yoga as the main desk bot ("hub robot").
+  Its 7 inch screen plugs straight into the Yoga by HDMI + USB touch. No Pi Zero in this head.
+- Hub robot v1: stacked-wood "Halo" collar on the Yoga (11 rings, 27.9 mm), flat cartridge slot with
+  NFC reader under it, head fixed. Turning is added later. Signed off 4 Dec. See `hardware/cad/hub_v1.py`.
+- Later, Pi-powered **aux bots** (desk, around the house): a face, mic and speaker that talk to the hub
+  over Wi-Fi. First aux bot: no turning, does take NFC cartridges, lives on a charger dock and can be carried.
+
+### Candidates (not decided)
+
+- Drop the Pi 5 from the hub robot: motor adapter, PN532 and LEDs would reach the Yoga over USB instead of GPIO.
+- Use the Yoga's built-in 2 W speaker and two front mics for the hub robot. Sound test not done yet.
+
+### Open
+
+- The Yoga's speaker and mics are untested for this use, and sound under Linux on this model is unproven (hence Windows).
+- The pin map in CONTRACT.md describes the Pi wiring and is not yet updated for a USB-only hub robot.
