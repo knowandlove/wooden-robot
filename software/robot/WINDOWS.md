@@ -130,10 +130,13 @@ provider session storage off. The API key and pairing shortcut should remain
 private to this Windows account. Keep Smart App Control enabled; report any
 specific blocked file instead of changing security settings.
 
-Mocked tests do not verify physical audio or bill a provider. Before calling voice
-ready, manually check microphone permission, default input/output routing, model
-access, audible replies, the three face states, tap-to-end, and quiet shutdown on
-the Yoga. The physical microphone/provider check is still pending.
+Jason confirmed audible GPT-Live replies on the physical Yoga on 4 Dec 2026,
+after the Chromium playback fix. Microphone permission, live provider connection,
+browser input/output activity, confirmed session closure and usage accounting were
+verified. The successful session ended on unsupported backend delegation; it does
+not independently verify the physical quiet trigger. The 30-second quiet timeout
+and tap-to-end cleanup pass automated tests. Repeat the physical audio/quiet check
+after changing browser or sound-device configuration.
 
 For silent replies, authenticated `/api/voice/status` includes temporary audio
 diagnostics: browser connection/playback state, received byte/energy counters,

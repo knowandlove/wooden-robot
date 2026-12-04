@@ -158,3 +158,13 @@ Jason decided this in chat with Claude. Software should read this before plannin
 - Persistent reservations block new sessions when provider creation/closure is
   uncertain. Provider/network failures mean this is not an absolute billing cap.
   Physical microphone/speaker and live-provider verification remain pending.
+
+### GPT-Live physical voice check — 4 Dec 2026
+
+- Jason confirmed audible replies on the Yoga after the Chromium playback fix.
+  Live microphone input, decoded output, provider closure and usage accounting
+  were verified. No session remained open after the check.
+- The successful session ended when GPT-Live requested an unconfigured backend;
+  v1 closes instead of invoking another paid model. Choosing that backend remains
+  open. The 30-second quiet timeout passes automated tests; this particular live
+  session does not independently verify its physical quiet trigger.

@@ -175,8 +175,11 @@ uncertain creation/closure blocks further starts until reconciled. This is a
 conservative application minutes guard, not a guaranteed provider dollar ceiling.
 Audio/transcripts are not saved locally; audio is sent to OpenAI during a session.
 
-Acceptance: mocked provider, access-control and browser tests must pass before
-deployment. A physical tap, microphone permission, audible reply and confirmed
-quiet closure still require a live check on the Yoga with Jason's locally supplied
-key. See [Windows voice setup](robot/WINDOWS.md). Existing login startup launches
-the app idle; it must never create a paid session by itself.
+Acceptance: mocked provider, access-control and browser tests pass, including
+real WebRTC playback through the face hook in Edge and Chrome. Jason confirmed
+audible voice on the physical Yoga on 4 Dec 2026. Microphone input, decoded output,
+provider closure and usage accounting are verified. The successful session closed
+on unsupported backend delegation; the physical quiet trigger is not established
+by that session, although the 30-second timeout passes automated tests. See
+[Windows voice setup](robot/WINDOWS.md). Existing login startup launches the app
+idle; it must never create a paid session by itself.
