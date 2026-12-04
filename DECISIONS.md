@@ -192,4 +192,6 @@ Jason decided this in chat with Claude. Software should read this before plannin
 - **Locked:** the listening and talking animations on the face need work; Jason judged them not good enough yet.
 - **Locked:** before building, agents research current best practice for the thing being built and say whether it
   beats what they already planned.
-- **Candidate, not confirmed by Jason:** the Yoga-managed reasoning worker (versus OpenAI-managed delegation).
+- **Locked (Jason, same day):** the Yoga-managed reasoning worker, not OpenAI-managed delegation.
+- **Candidate (Claude's recommendation, awaiting Jason):** the memory hub is its own page in the robot app with a small
+  local database file on the Yoga; Jason's existing mem0 store stays separate, and only memories he picks are copied in.
