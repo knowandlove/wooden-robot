@@ -10,6 +10,50 @@ It never sends commands or opens GPIO/audio/camera devices.
 This is a candidate renderer, not a proven Zero deployment. No physical Pi
 installation, KMS boot test, or resource-limit result is claimed by this PR.
 
+## One-command Zero setup
+
+First flash **Raspberry Pi OS Lite (64-bit)** to the Zero's own microSD using
+Raspberry Pi Imager. Set hostname `robot-head`, account `scoutbot`, your home Wi-Fi
+and country, and SSH public-key access. Do not reuse/reimage the Pi 5 card.
+Power the Zero and connect from your own terminal with SSH. No screen is needed
+for installation. The installer sets the hostname too, if the image still has its
+default name.
+
+With this change merged into main, run this single command **on the Zero**:
+
+```sh
+git clone https://github.com/knowandlove/wooden-robot.git ~/wooden-robot && bash ~/wooden-robot/software/native-face/install-zero.sh
+```
+
+If the checkout already exists, use:
+
+```sh
+cd ~/wooden-robot && git pull --ff-only && bash software/native-face/install-zero.sh
+```
+
+If your Lite image lacks Git, install it first with `sudo apt-get install -y git`.
+The one-command setup assumes an SSH-connected Lite image with Git and outbound
+package access, not an unconfigured SD card. Enter sudo credentials only in your
+own terminal. The script never asks for an OpenAI key: **the key belongs only on
+the Pi 5**.
+
+The installer refuses a non-Zero-2 board, an active desktop, or an unrelated head
+service. It installs distro Pygame/SDL2 and mDNS, preserves matching existing
+face configuration, saves previous settings, names the head `robot-head`, and
+enables a console service pointed at `http://robot.local:3000`. It does not install
+Node, Chromium, the web app or core, change GPIO, or reboot automatically. Run
+`sudo reboot` when ready. SSH should then use `scoutbot@robot-head.local`.
+Without the HDMI ribbon, a display error/retry is expected: installed does not
+mean the face passed acceptance. The service retries every 10 seconds and starts
+at subsequent boots. Do not expect a smoothness result until the real Zero drives
+the screen. After attaching the ribbon, check the service logs and measure the
+whole Zero's memory and display cadence.
+
+This installer uses the current simulator state endpoint. The pairing/HTTPS
+milestone will also provision a restricted head credential; deploying that gate
+will require updating the head configuration. Do not enable live capture by
+bypassing authentication to keep an old head client working.
+
 ## Install on the head
 
 Use Raspberry Pi OS Lite with its full KMS graphics stack and the normal account.
