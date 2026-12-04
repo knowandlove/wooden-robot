@@ -1,0 +1,27 @@
+# Example for the head only. Edit user/paths for the actual Zero account.
+[Unit]
+Description=Wooden Robot SDL2 head face
+After=network.target systemd-user-sessions.service
+Conflicts=getty@tty1.service
+
+[Service]
+Type=simple
+User=scoutbot
+SupplementaryGroups=video render input tty
+WorkingDirectory=/home/scoutbot/wooden-robot/software/native-face
+ExecStart=/usr/bin/python3 /home/scoutbot/wooden-robot/software/native-face/face.py --config /home/scoutbot/wooden-robot/software/native-face/face.local.json
+Restart=on-failure
+RestartSec=3
+PAMName=login
+TTYPath=/dev/tty1
+StandardInput=tty
+StandardOutput=journal
+StandardError=journal
+TTYReset=yes
+TTYVHangup=yes
+TTYVTDisallocate=yes
+KillMode=control-group
+TimeoutStopSec=5
+
+[Install]
+WantedBy=multi-user.target

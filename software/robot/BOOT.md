@@ -133,3 +133,10 @@ Cloud validation covers the app build/tests, eyes-only layout, generated service
 configuration, installer syntax, and benchmark instrumentation. This cloud host
 cannot reach `robot.local` and does not run systemd as PID 1. Real boot/autologin,
 ARM64 installation and resource-limited Pi execution must be checked on `robot`.
+
+## Native head renderer candidate
+
+For the Zero, see [SDL2 head face](../native-face/README.md). It reads this
+Pi 5 app’s state stream without running Node or a web server on the head.
+The guide includes the local renderer setting, console-only service template,
+and the 384 MiB / 25% CPU comparison harness. Physical validation is pending.
