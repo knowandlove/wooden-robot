@@ -13,7 +13,8 @@ Append only. Nothing moves to **Locked** without Jason saying so.
   (the part that stays visible when loaded).
 - Head does **not** move to accept a cartridge. Rejected as unnecessary motion.
 - Two computers: Pi Zero 2 WH in the head, Pi 5 as the brain on the network.
-- Screen board is mounted rotated 180°; display must be rotated in software.
+- Screen orientation: upright as assembled (3 Dec), no software rotation needed.
+  Rotation stays a config setting. (Corrects the earlier "rotated 180°" entry.)
 - Head pans ±90°. No slip ring.
 - Build order: face first, then dome middle layers, then the rest, then base.
 
