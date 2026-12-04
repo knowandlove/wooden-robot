@@ -1,4 +1,4 @@
-# Wooden Robot — Hardware Contract v1.4
+# Wooden Robot — Hardware Contract v1.5
 **Owner: Claude (hardware). Software agents: read only.**
 
 This is the source of truth for hardware. Everything described here is already
@@ -8,6 +8,9 @@ If something here is wrong or blocks you, raise it in `REQUESTS.md` — do not
 quietly design around it. See `AGENTS.md` for how the repo is divided.
 
 ### Changelog
+- **v1.5** (4 Dec 2026) — Jason's Lenovo mini PC is available to dedicate to the
+  robot as a helper or a stronger brain (§2). Not assigned yet; the Pi 5 stays
+  the brain until Jason decides otherwise.
 - **v1.4** (4 Dec 2026) — base signed off. Records where each board lives and
   what runs through the turning joint (§3). No battery: always plugged in.
 - **v1.3** (4 Dec 2026) — a Pi Zero 2 WH is in hand. The face test on the real
@@ -68,6 +71,14 @@ order), whose kit includes the Zero's mini-HDMI plug. Until that arrives, the
 Pi 5 stands in for the head. **Once the Zero can drive the screen, the face test
 on the real Zero is the deciding measurement; the Pi 5 cgroup run is only an
 early indicator.**
+
+### Also available: a dedicated mini PC (not assigned yet)
+Jason can dedicate a Lenovo Yoga Mini (Intel Core Ultra 5 325, 8 cores, 16 GB
+RAM, NPU rated 47 TOPS, 2.5 GbE and Wi-Fi 7, 130 × 130 × 49 mm) to the robot.
+It ships with Windows 11 Home. It cannot replace the Zero: the screen, camera,
+mic and motors are wired to the computer inside the head. It could take over or
+help the brain (local speech, faces, offline behaviour) if that earns its place.
+Propose it in `DECISIONS.md` with the reason; Jason decides.
 
 ### The 512 MB problem — read this before you design anything
 
