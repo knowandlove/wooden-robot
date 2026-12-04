@@ -15,10 +15,13 @@ function stop(code = 0) {
     if (child.connected) child.send({ type: "shutdown" }, () => {});
     else child.kill("SIGTERM");
   }
-  const timer = setTimeout(() => {
-    for (const child of children) child.kill("SIGKILL");
-    process.exit(code);
-  }, 4000);
+  const timer = setTimeout(
+    () => {
+      for (const child of children) child.kill("SIGKILL");
+      process.exit(code);
+    },
+    process.env.ROBOT_LOCAL_TOKEN ? 63000 : 4000,
+  );
   timer.unref();
   Promise.all(
     children.map((child) =>

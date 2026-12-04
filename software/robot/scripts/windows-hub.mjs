@@ -12,6 +12,7 @@ import {
 import { existsSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { randomBytes } from "node:crypto";
 
 const execute = promisify(execFile);
 const here = dirname(fileURLToPath(import.meta.url));
@@ -33,10 +34,10 @@ export function selectFaceDisplay(displays) {
   return matches[0];
 }
 
-export function edgeArguments(screen, profile) {
+export function edgeArguments(screen, profile, localToken) {
   return [
     "--kiosk",
-    "http://127.0.0.1:3000/face",
+    "http://127.0.0.1:3000/face" + (localToken ? `#pair=${localToken}` : ""),
     "--edge-kiosk-type=fullscreen",
     "--no-first-run",
     "--no-default-browser-check",
@@ -129,7 +130,7 @@ async function healthy() {
   try {
     const responses = await Promise.all(
       [3000, 4100].map((port) =>
-        fetch(`http://127.0.0.1:${port}/api/state`, {
+        fetch(`http://127.0.0.1:${port}/api/health`, {
           signal: AbortSignal.timeout(2000),
         }),
       ),
@@ -137,9 +138,7 @@ async function healthy() {
     const states = await Promise.all(
       responses.map(async (r) => (r.ok ? r.json() : null)),
     );
-    return states.every(
-      (state) => state?.simulator === true && typeof state.state === "string",
-    );
+    return states.every((state) => state?.ok === true);
   } catch {
     return false;
   }
@@ -161,7 +160,7 @@ async function main() {
       return;
     }
     await writeFile(stopPath, "stop\n");
-    const deadline = Date.now() + 15000;
+    const deadline = Date.now() + 75000;
     while (existsSync(lockPath) && Date.now() < deadline) await delay(200);
     if (existsSync(lockPath))
       throw new Error(
@@ -217,6 +216,31 @@ async function main() {
   let browser;
   let browserOwner;
   let browserLaunch;
+  const closeBrowser = async () => {
+    if (!browserOwner) return;
+    const owners = await kioskProcesses(edge, profile);
+    if (
+      !owners.some(
+        (owner) =>
+          owner.pid === browserOwner.pid &&
+          owner.created === browserOwner.created,
+      )
+    )
+      browserOwner = launchedKioskOwner(
+        owners,
+        browserLaunch.pid,
+        browserLaunch.started,
+      );
+    if (browserOwner)
+      await execute(
+        "taskkill.exe",
+        ["/PID", String(browserOwner.pid), "/T", "/F"],
+        { windowsHide: true },
+      ).catch(() => {});
+    browserOwner = undefined;
+    browser = undefined;
+    browserLaunch = undefined;
+  };
   const stop = () => {
     stopping = true;
   };
@@ -228,6 +252,13 @@ async function main() {
   try {
     await Promise.all([ensurePortFree(3000), ensurePortFree(4100)]);
     if (!noKiosk) await assertKioskProfileFree(edge, profile);
+    const localToken = randomBytes(32).toString("base64url");
+    // Local pairing link only; never print it or put it in the repository.
+    await writeFile(
+      join(stateRoot, "Robot Controls.url"),
+      `[InternetShortcut]\r\nURL=http://127.0.0.1:3000/#pair=${localToken}\r\n`,
+      { mode: 0o600 },
+    );
     let displayProblem = "";
     while (!stopping) {
       server = spawn(
@@ -243,6 +274,8 @@ async function main() {
             PORT: "3000",
             CORE_PORT: "4100",
             ROBOT_DATA_DIR: join(stateRoot, "data"),
+            ROBOT_LOCAL_TOKEN: localToken,
+            ROBOT_VOICE_ENV_FILE: join(stateRoot, "voice.env"),
           },
         },
       );
@@ -291,7 +324,7 @@ async function main() {
             // existing profile instead of forwarding to it in an endless loop.
             await assertKioskProfileFree(edge, profile);
             const started = Date.now();
-            browser = spawn(edge, edgeArguments(screen, profile), {
+            browser = spawn(edge, edgeArguments(screen, profile, localToken), {
               windowsHide: false,
               stdio: "ignore",
             });
@@ -319,6 +352,9 @@ async function main() {
         await delay(3000);
       }
       if (!stopping) {
+        // A fresh web process invalidates its predecessor's cookies. Reopen the
+        // dedicated face so it pairs again; never restart a voice conversation.
+        await closeBrowser();
         await log("App exited; retrying in five seconds.");
         await delay(5000);
       }
@@ -328,35 +364,11 @@ async function main() {
     if (server?.connected) {
       const closed = new Promise((done) => server.once("close", done));
       server.send({ type: "shutdown" }, () => {});
-      await Promise.race([closed, delay(6000)]);
+      await Promise.race([closed, delay(68000)]);
       if (server.exitCode === null && server.signalCode === null) server.kill();
     }
-    if (browserOwner) {
-      // Only the dedicated kiosk process tree launched here; never taskkill by image name.
-      const owners = await kioskProcesses(edge, profile);
-      if (
-        !owners.some(
-          (owner) =>
-            owner.pid === browserOwner.pid &&
-            owner.created === browserOwner.created,
-        )
-      ) {
-        browserOwner = launchedKioskOwner(
-          owners,
-          browserLaunch.pid,
-          browserLaunch.started,
-        );
-      }
-      if (browserOwner) {
-        await execute(
-          "taskkill.exe",
-          ["/PID", String(browserOwner.pid), "/T", "/F"],
-          {
-            windowsHide: true,
-          },
-        ).catch(() => {});
-      }
-    }
+    // Only our dedicated process tree; never target personal Edge windows.
+    await closeBrowser();
     await unlink(lockPath);
     await unlink(stopPath).catch((e) => {
       if (e.code !== "ENOENT") throw e;

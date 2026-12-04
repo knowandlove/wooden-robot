@@ -141,3 +141,30 @@ Jason decided this in chat with Claude. Software should read this before plannin
 - The API key lives in an environment file on the hub PC. Never in chat, never committed.
 - **Open:** which backend model does the thinking; what his voice sounds like; session length and
   concurrent-session limits (not found in OpenAI's model page), which matter once aux bots exist.
+
+### GPT-Live v1 implementation — 4 Dec 2026
+
+- Jason requested a draft PR for tap-triggered WebRTC voice on the Windows face,
+  with server-created `gpt-live-1.1` sessions, a private local environment file,
+  listening/thinking/speaking states and an adjustable daily minutes guard.
+- Implementation defaults for review: 30 seconds quiet before closure, 20 minutes
+  per day, one session at a time, and a five-minute session reservation including
+  ten seconds for closure. Initialization counts at least 15 seconds. Idle app
+  startup never opens a voice session; no separate reasoning model is configured.
+- Voice is limited to the paired loopback Windows app. LAN simulator mode does
+  not enable capture; phone/aux-bot authentication and HTTPS remain future work.
+  Local capture requires a tap and browser permission. No local audio/transcript
+  history is stored. Pure-black face background and login startup are retained.
+- Persistent reservations block new sessions when provider creation/closure is
+  uncertain. Provider/network failures mean this is not an absolute billing cap.
+  Physical microphone/speaker and live-provider verification remain pending.
+
+### GPT-Live physical voice check — 4 Dec 2026
+
+- Jason confirmed audible replies on the Yoga after the Chromium playback fix.
+  Live microphone input, decoded output, provider closure and usage accounting
+  were verified. No session remained open after the check.
+- The successful session ended when GPT-Live requested an unconfigured backend;
+  v1 closes instead of invoking another paid model. Choosing that backend remains
+  open. The 30-second quiet timeout passes automated tests; this particular live
+  session does not independently verify its physical quiet trigger.

@@ -1,8 +1,10 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Snapshot } from "../shared/types";
+import { useLocalAccess } from "./useLocalAccess";
 
 export function useRobot() {
+  const access = useLocalAccess();
   const [robot, setRobot] = useState<Snapshot | null>(null);
   const [connected, setConnected] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -15,6 +17,10 @@ export function useRobot() {
     [],
   );
   useEffect(() => {
+    if (!access.ready || !access.authenticated) {
+      setConnected(false);
+      return;
+    }
     let alive = true;
     const stream = new EventSource("/api/events");
     stream.onopen = () => {
@@ -36,7 +42,7 @@ export function useRobot() {
       alive = false;
       stream.close();
     };
-  }, [accept]);
+  }, [accept, access.ready, access.authenticated]);
   const request = useCallback(
     async (path: string, body?: unknown, method = "POST") => {
       setError(null);
@@ -67,5 +73,11 @@ export function useRobot() {
     },
     [accept],
   );
-  return { robot, connected, error, request, clearError: () => setError(null) };
+  return {
+    robot,
+    connected,
+    error: error || access.error,
+    request,
+    clearError: () => setError(null),
+  };
 }

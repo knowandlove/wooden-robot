@@ -23,8 +23,8 @@ if (-not $ManualRunVerified) { throw 'First run the hub by hand and verify the f
 $node = (Get-Command node.exe -ErrorAction Stop).Source
 $launcher = Join-Path $PSScriptRoot 'start-windows-hub.ps1'
 foreach ($port in @(3000, 4100)) {
-    $state = Invoke-RestMethod -Uri "http://127.0.0.1:$port/api/state" -TimeoutSec 3
-    if ($state.simulator -ne $true) { throw "The robot simulator is not ready on port $port." }
+    $state = Invoke-RestMethod -Uri "http://127.0.0.1:$port/api/health" -TimeoutSec 3
+    if ($state.ok -ne $true) { throw "The robot app is not ready on port $port." }
 }
 $shortcut = $shell.CreateShortcut($shortcutPath)
 $shortcut.TargetPath = (Get-Process -Id $PID).Path

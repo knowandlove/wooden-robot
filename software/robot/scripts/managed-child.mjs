@@ -5,7 +5,10 @@ if (process.channel) {
   const shutdown = () => {
     if (stopping) return;
     stopping = true;
-    setTimeout(() => process.exit(0), 2000).unref();
+    setTimeout(
+      () => process.exit(0),
+      process.env.ROBOT_LOCAL_TOKEN ? 58000 : 2000,
+    ).unref();
     if (!process.emit("SIGTERM")) process.exit(0);
   };
   process.on("message", (message) => {

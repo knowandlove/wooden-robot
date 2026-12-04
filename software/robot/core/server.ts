@@ -5,10 +5,19 @@ import {
 } from "node:http";
 import { resolve } from "node:path";
 import { Robot } from "./robot";
-import { ConfigStore } from "./persistence";
+import { ConfigStore, object } from "./persistence";
+import { VoiceManager, VoiceError } from "./voice";
+import { sameSecret } from "../lib/local-access";
 
 const store = new ConfigStore(resolve(process.env.ROBOT_DATA_DIR ?? "data"));
 const robot = new Robot(store.load(), (config) => store.save(config));
+const voice =
+  process.env.ROBOT_LOCAL_TOKEN && process.env.ROBOT_VOICE_ENV_FILE
+    ? new VoiceManager({
+        dataDirectory: resolve(process.env.ROBOT_DATA_DIR ?? "data"),
+        configPath: process.env.ROBOT_VOICE_ENV_FILE,
+      })
+    : null;
 const json = (res: ServerResponse, status: number, value: unknown) => {
   res.writeHead(status, {
     "Content-Type": "application/json",
@@ -23,7 +32,7 @@ async function body(req: IncomingMessage): Promise<unknown> {
   const chunks: Buffer[] = [];
   for await (const chunk of req) {
     size += chunk.length;
-    if (size > 32768) throw new Error("Request is too large.");
+    if (size > 65536) throw new Error("Request is too large.");
     chunks.push(chunk);
   }
   return JSON.parse(Buffer.concat(chunks).toString());
@@ -31,6 +40,100 @@ async function body(req: IncomingMessage): Promise<unknown> {
 const server = createServer(async (req, res) => {
   try {
     const url = new URL(req.url ?? "/", "http://localhost");
+    if (req.method === "GET" && url.pathname === "/api/health")
+      return json(res, 200, { ok: true });
+    if (
+      process.env.ROBOT_LOCAL_TOKEN &&
+      !sameSecret(
+        req.headers["x-robot-local-token"],
+        process.env.ROBOT_LOCAL_TOKEN,
+      )
+    )
+      return json(res, 401, { error: "Local pairing required." });
+    if (url.pathname.startsWith("/api/voice/")) {
+      if (!voice) {
+        if (req.method === "GET" && url.pathname === "/api/voice/status")
+          return json(res, 200, {
+            configured: false,
+            available: false,
+            active: false,
+            uncertain: false,
+            dailyMinutes: 20,
+            usedSeconds: 0,
+            remainingSeconds: 0,
+            idleSeconds: 30,
+            sessionMinutes: 5,
+            timezone: "UTC",
+            message: "Start the local Windows hub to enable voice.",
+          });
+        return json(res, 503, {
+          error: "Voice requires the authenticated local hub launcher.",
+        });
+      }
+      if (req.method === "GET" && url.pathname === "/api/voice/status")
+        return json(res, 200, voice.status());
+      if (req.method === "POST" && url.pathname === "/api/voice/revoke") {
+        await voice.stop();
+        return json(res, 200, voice.status());
+      }
+      if (req.method === "POST") {
+        const input = object(await body(req));
+        if (url.pathname === "/api/voice/session") {
+          const snapshot = robot.snapshot();
+          if (snapshot.devices.mic.muted || !snapshot.devices.hub.connected)
+            return json(res, 409, {
+              error: "Unmute the robot and connect the hub first.",
+            });
+          if (
+            typeof input.sdp !== "string" ||
+            typeof input.clientId !== "string"
+          )
+            return json(res, 400, {
+              error: "An SDP offer and client ID are required.",
+            });
+          const cartridge = snapshot.cartridges.find(
+            (c) => c.id === snapshot.activeCartridge,
+          );
+          return json(
+            res,
+            201,
+            await voice.start({
+              sdp: input.sdp,
+              clientId: input.clientId,
+              instructions:
+                cartridge?.instructions ||
+                "Be a warm, curious desk companion. Keep replies short.",
+            }),
+          );
+        }
+        if (typeof input.id !== "string")
+          return json(res, 400, { error: "A session ID is required." });
+        if (url.pathname === "/api/voice/heartbeat") {
+          if (
+            typeof input.inputActive !== "boolean" ||
+            typeof input.outputActive !== "boolean"
+          )
+            return json(res, 400, {
+              error: "Audio activity flags are required.",
+            });
+          return json(
+            res,
+            200,
+            voice.heartbeat({
+              id: input.id,
+              inputActive: input.inputActive,
+              outputActive: input.outputActive,
+              diagnostics: input.diagnostics,
+            }),
+          );
+        }
+        if (url.pathname === "/api/voice/stop") {
+          await voice.stop(input.id);
+          return json(res, 200, voice.status());
+        }
+      }
+      return json(res, 404, { error: "Voice route not found." });
+    }
     if (req.method === "GET" && url.pathname === "/api/state")
       return json(res, 200, robot.snapshot());
     if (req.method === "GET" && url.pathname === "/api/events") {
@@ -78,8 +181,18 @@ const server = createServer(async (req, res) => {
         return json(res, 403, {
           error: "Cross-origin control requests are not allowed.",
         });
-      if (req.method === "POST" && url.pathname === "/api/command")
-        return json(res, 200, robot.command(await body(req)));
+      if (req.method === "POST" && url.pathname === "/api/command") {
+        const command = object(await body(req));
+        const snapshot = robot.command(command);
+        if (
+          (command.type === "mute" && command.muted === true) ||
+          (command.type === "hub" && command.connected === false) ||
+          command.type === "insert" ||
+          command.type === "eject"
+        )
+          void voice?.stop().catch(() => {});
+        return json(res, 200, snapshot);
+      }
       if (req.method === "POST" && url.pathname === "/api/cartridges")
         return json(res, 200, robot.saveCartridge(await body(req)));
       if (req.method === "PATCH" && url.pathname === "/api/settings")
@@ -99,7 +212,7 @@ const server = createServer(async (req, res) => {
     json(res, 404, { error: "Route not found." });
   } catch (error) {
     if (!res.headersSent)
-      json(res, 400, {
+      json(res, error instanceof VoiceError ? error.status : 400, {
         error: error instanceof Error ? error.message : "Invalid request.",
       });
     else res.end();
@@ -112,9 +225,12 @@ server.listen(port, "127.0.0.1", () =>
   console.log(`Robot simulator core listening on 127.0.0.1:${port}`),
 );
 let stopping = false;
-function stop() {
+async function stop() {
   if (stopping) return;
   stopping = true;
+  const force = setTimeout(() => process.exit(1), 55000);
+  force.unref();
+  await voice?.shutdown().catch(() => {});
   robot.close();
   server.closeAllConnections();
   server.close(() => process.exit(0));
