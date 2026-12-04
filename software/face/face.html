@@ -1,0 +1,28 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Robot face</title>
+<style>html,body{margin:0;height:100%;background:#000;overflow:hidden;cursor:none}canvas{display:block;width:100vw;height:100vh}</style></head>
+<body><canvas id="c" width="1024" height="600"></canvas>
+<script>
+// Half Dome robot face, v0. Open full screen on the 7 inch display (1024 x 600).
+// Touch or move a pointer: the eyes follow. Tap: next mood (neutral, sun, moon, music). Leave it alone: it looks around.
+const c=document.getElementById('c'),x=c.getContext('2d');
+const MOODS=['neutral','sun','moon','note'];let mood=0,tx=0,ty=0,gx=0,gy=0,last=-1e9,hop=0,surprise=0,nextLook=0;
+function aim(e){const r=c.getBoundingClientRect();tx=((e.clientX-r.left)/r.width-.5)*2;ty=((e.clientY-r.top)/r.height-.5)*2;last=performance.now()}
+addEventListener('pointermove',aim);
+addEventListener('pointerdown',e=>{aim(e);mood=(mood+1)%MOODS.length;surprise=1;if(MOODS[mood]==='sun')setTimeout(()=>hop=1,350)});
+addEventListener('keydown',e=>{if(e.key==='f')document.documentElement.requestFullscreen&&document.documentElement.requestFullscreen()});
+function draw(now){const t=now/1000,m=MOODS[mood];
+  if(now-last>3000&&now>nextLook){tx=(Math.random()-.5)*1.4;ty=(Math.random()-.5)*.8;nextLook=now+1500+Math.random()*3500}
+  gx+=(tx-gx)*.08;gy+=(ty-gy)*.08;hop*=.94;surprise*=.95;
+  x.fillStyle='#000';x.fillRect(0,0,1024,600);
+  let eye='#ffe9c9',glo='#ffb45a';if(m==='moon'){eye='#cfd6ff';glo='#7887ff'}if(m==='note'){const h=(t*60)%360;eye=`hsl(${h},90%,82%)`;glo=`hsl(${h},90%,60%)`}
+  x.strokeStyle=eye;x.fillStyle=eye;x.shadowColor=glo;x.shadowBlur=30;x.lineCap='round';
+  const period=m==='moon'?7:4.4,ph=t%period,bl=ph<.15?Math.sin(ph/.15*Math.PI):0,bob=m==='note'?Math.sin(t*6)*14:0,lift=-hop*40;
+  [-1,1].forEach(s=>{const cx=512+s*190+gx*90,cy=300+gy*55+bob*s*.4+lift;
+    if(surprise>.25){x.lineWidth=14;x.beginPath();x.arc(cx,cy,46+surprise*10,0,7);x.stroke();return}
+    if(m==='sun'){x.lineWidth=20;x.beginPath();x.arc(cx,cy+26,56,Math.PI*1.12,Math.PI*1.88);x.stroke();return}
+    if(m==='moon'){x.lineWidth=18;x.beginPath();x.arc(cx,cy-18,52,Math.PI*.15,Math.PI*.85);x.stroke();return}
+    const h=Math.max(8,104*(1-bl)),w=64;x.beginPath();x.roundRect?x.roundRect(cx-w/2,cy-h/2,w,h,Math.min(32,h/2)):x.rect(cx-w/2,cy-h/2,w,h);x.fill()});
+  x.shadowBlur=0;requestAnimationFrame(draw)}
+requestAnimationFrame(draw);
+</script></body></html>
