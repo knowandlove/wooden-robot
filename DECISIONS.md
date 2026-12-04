@@ -169,6 +169,23 @@ Jason decided this in chat with Claude. Software should read this before plannin
   open. The 30-second quiet timeout passes automated tests; this particular live
   session does not independently verify its physical quiet trigger.
 
+### Voice experience planning — 4 Dec 2026
+
+- Jason asked Codex to own implementation of voice as the project's central
+  experience. He selected a playful, expressive character, durable memory only
+  for facts he explicitly asks to remember, and the current 20-minute daily cap
+  while tuning. These user choices do not select a reasoning model or extra spend.
+- Jason explicitly authorized merging PR #8; it is now merged. Subsequent voice
+  work remains draft PRs for review, without standing authorization to merge.
+- Candidates: one small Yoga-owned Responses worker behind GPT-Live client
+  delegation, shared truthful voice state, short RAM-only continuity after quiet
+  closure, and explicit local fact storage with review/delete controls. See
+  `software/PLAN.md` for the delivery order and acceptance criteria.
+- Proposed, not enabled: an additional $0.25/day reasoning allowance, including
+  evaluation calls; compare GPT-6 Luna and GPT-6.2 Sol under the same limits.
+  OpenAI-managed Responses delegation is the simpler alternative. Architecture,
+  extra spending, final voice and precise continuity retention remain for review.
+
 ### Robot form — 4 Dec 2026 (hardware, Claude with Jason)
 
 - **Signed off by Jason:** the head is no longer a sphere. It is a "tiny television": the framed 7 inch screen is
@@ -195,3 +212,35 @@ Jason decided this in chat with Claude. Software should read this before plannin
 - **Locked (Jason, same day):** the Yoga-managed reasoning worker, not OpenAI-managed delegation.
 - **Locked (Jason, 4 Dec):** the memory hub is its own page in the robot app with a small
   local database file on the Yoga; Jason's existing mem0 store stays separate, and only memories he picks are copied in (one-way, no automatic sync; confirm the import is practical first).
+
+### Voice implementation follow-up — 4 Dec 2026 (Jason in Codex)
+
+- Jason subsequently approved the Yoga-managed reasoning worker. The approved
+  extra allowance remains $0.25/day, alongside the current 20-minute voice cap.
+- Memory is its own page in the robot app with a small local database outside
+  the repo, listing saved facts with add/edit/delete/search. Jason selected phone
+  access from the start with secure sign-in. The secure access mechanism remains
+  a proposal; no plain LAN exposure is authorized as a substitute.
+- Existing mem0 memory stays separate. Jason wants individual selected copies,
+  each labeled with its source, and no automatic sync. Research feasibility before
+  committing to the import implementation. The current connector reconnection
+  fails because its OAuth client registration is not found; no facts were copied.
+- Before any spoken remember request persists, repeat its exact wording and wait
+  for a yes. A request alone is not confirmation; canceled or changed proposals
+  must not save. This supersedes the earlier save-then-confirm plan wording.
+- Jason requested a dedicated OpenAI project/key for the robot. Configure a
+  project-scoped monthly limit, preserving the separate daily application guards.
+- Research current practice and explain/cite the findings before each increment.
+  Make live microphone capture unmistakable during listening and talking. Repeat
+  noise, echo and quiet tuning once wood rings surround the mics and the speaker
+  sits inside the wooden drum. All new PRs remain drafts; do not merge.
+
+### Memory phone access and key isolation — 4 Dec 2026 (Jason in Codex)
+
+- Jason selected the existing private Tailscale connection for secure phone
+  access to Robot Memory. Implement HTTPS, owner identity checks and app sessions
+  before enabling the endpoint; preserve loopback listeners and local kiosk access.
+- Jason confirmed that the working scoutbot API key belongs to a project that
+  also contains other work. A separate robot project/key is needed for his requested
+  project-level spending isolation, not to add model capabilities. Leave the old
+  project and key intact. The new key stays in the private local environment file.
