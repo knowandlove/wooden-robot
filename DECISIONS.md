@@ -42,6 +42,16 @@ Append only. Nothing moves to **Locked** without Jason saying so.
 - Simulator-only tilt range ±20°; real tilt requires calibration. LED brightness
   capped at 20% pending power testing. Zero renderer benchmark remains parked.
 
+### Pi desktop follow-up — 3 Dec 2026
+
+- CONTRACT v1.2 supersedes the earlier rotation assumption: default 0°; keep an
+  explicit 0°/180° setting for a future refit. The physical `/face` has no bezel.
+- Benchmark work is active again once the Pi desktop is ready, superseding the
+  earlier parked status. The original HTML benchmark and new app are distinct targets.
+- Pairing/login is a required gate before real camera/microphone or enrollment.
+  Pairing method, session policy and HTTPS provisioning remain to be implemented
+  and tested, as specified in PLAN.md; simulator LAN access stays unauthenticated.
+
 ## Open questions
 
 1. Can the Zero 2 W drive the face at 1024×600 smoothly, and with what renderer?

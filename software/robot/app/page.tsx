@@ -796,6 +796,30 @@ export default function Home() {
                       budget.
                     </p>
                     <label>
+                      Screen rotation
+                      <select
+                        aria-label="Screen rotation"
+                        value={robot.settings.screenRotation}
+                        disabled={!interact}
+                        onChange={(e) =>
+                          request(
+                            "/api/settings",
+                            { screenRotation: Number(e.target.value) },
+                            "PATCH",
+                          )
+                        }
+                      >
+                        <option value={0}>
+                          0° — upright (current assembly)
+                        </option>
+                        <option value={180}>180° — inverted mounting</option>
+                      </select>
+                    </label>
+                    <p className="helper">
+                      Applies to the physical /face display. Leave at 0° for the
+                      current frame; the phone preview stays upright.
+                    </p>
+                    <label>
                       Speaker volume{" "}
                       <output>
                         {Math.round(robot.settings.volume * 100)}%

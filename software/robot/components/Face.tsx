@@ -8,6 +8,9 @@ export interface FaceProps {
   mood?: Mode;
   pan?: number;
   tilt?: number;
+  /** Physical screen mode: fill its container without a simulated bezel or head pose. */
+  fullBleed?: boolean;
+  rotation?: 0 | 180;
 }
 
 /** Presentation only: the core owns state; touching the face never changes it. */
@@ -16,6 +19,8 @@ export default function Face({
   mood = "companion",
   pan = 0,
   tilt = 0,
+  fullBleed = false,
+  rotation = 0,
 }: FaceProps) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const current = useRef({ state, mood });
@@ -179,9 +184,10 @@ export default function Face({
   return (
     <div
       style={{
-        perspective: 1000,
+        perspective: fullBleed ? undefined : 1000,
         width: "100%",
-        padding: "2%",
+        height: fullBleed ? "100%" : undefined,
+        padding: fullBleed ? 0 : "2%",
         boxSizing: "border-box",
       }}
     >
@@ -192,22 +198,33 @@ export default function Face({
         role="img"
         aria-label={`Robot face: ${state}, ${mood} mode`}
         data-state={state}
+        data-presentation={fullBleed ? "physical" : "preview"}
+        data-rotation={rotation}
         onPointerMove={(event) => {
           const bounds = event.currentTarget.getBoundingClientRect();
           pointer.current = {
-            x: ((event.clientX - bounds.left) / bounds.width) * 2 - 1,
-            y: ((event.clientY - bounds.top) / bounds.height) * 2 - 1,
+            // CSS rotates the displayed panel; map touch back to canvas coordinates.
+            x:
+              (((event.clientX - bounds.left) / bounds.width) * 2 - 1) *
+              (rotation === 180 ? -1 : 1),
+            y:
+              (((event.clientY - bounds.top) / bounds.height) * 2 - 1) *
+              (rotation === 180 ? -1 : 1),
             at: performance.now(),
           };
         }}
         style={{
           width: "100%",
-          height: "auto",
+          height: fullBleed ? "100%" : "auto",
           display: "block",
           background: "#11100f",
-          borderRadius: "12%",
-          transform: `rotateY(${safePan * 0.22}deg) rotateX(${-safeTilt * 0.5}deg)`,
-          boxShadow: "0 12px 26px #21190d26",
+          borderRadius: fullBleed ? 0 : "12%",
+          transform: fullBleed
+            ? rotation === 180
+              ? "rotate(180deg)"
+              : "none"
+            : `rotateY(${safePan * 0.22}deg) rotateX(${-safeTilt * 0.5}deg) rotate(${rotation}deg)`,
+          boxShadow: fullBleed ? "none" : "0 12px 26px #21190d26",
         }}
       />
     </div>

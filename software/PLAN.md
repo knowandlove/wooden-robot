@@ -4,8 +4,10 @@
 
 Build a local-first robot app that works on a laptop with no hardware, cloud
 account, API key, or database service. The Pi 5 will eventually run the core;
-the Zero will own head devices as specified in CONTRACT.md v1.1. The benchmark
-is parked, and no renderer decision for the physical Zero is implied.
+the Zero will own head devices as specified in CONTRACT.md v1.2. The Pi 5
+currently also stands in for the head: Raspberry Pi OS 64-bit Desktop, hostname
+`robot`, with the framed 7-inch display attached. The benchmark is active again
+as a separate workstream; no renderer decision for the physical Zero is implied.
 
 The first slice includes a Node/TypeScript core, simulated hardware, a Next.js
 phone-friendly control app, and a separate state-driven face view. A simulated
@@ -56,24 +58,50 @@ use the same paths real adapters will use. Real driver implementations come late
 
 Pan is centrally capped at ±90°. Tilt is a conservative simulator-only ±20° range,
 not a physical calibration. LED brightness is capped at 20% pending power testing.
-Screen rotation is modeled as 180° for hardware, with upright control-app preview.
+Screen rotation defaults to 0° (normal/upright), matching CONTRACT.md v1.2 and
+the assembled display. Keep rotation in one configuration setting for a possible
+future refit; do not rotate the current screen or its touch coordinates 180°.
 There is no software backlight control. NFC insertion must not automatically move
 the physical head to receive a cartridge. Fake camera images must be clearly labeled.
 
 ## Milestones
 
-1. **Now:** simulator/core state machine, cancellation and safe bounds; live phone
-   dashboard; animated face driven by state; editable cartridges/settings; simulated
+1. **Current slice:** simulator/core state machine, cancellation and safe bounds;
+   live phone dashboard; state-driven face; editable cartridges/settings; simulated
    camera/head/mic/speaker; key-free AI provider pipeline; tests and run instructions.
-2. **Voice provider integration:** swappable STT, language-model and TTS adapters;
-   selected real provider via server environment variables, timeouts and cancellation;
-   HTTPS mic capture, explicit consent, audible playback, provider-error recovery.
-3. **Head connection:** authenticated protocol, heartbeat/reconnect and safe failure;
-   real device drivers, calibrated tilt limits, rotated screen/touch, on-device tests.
-4. **Camera/home purpose:** implement only the selected scope, with explicit privacy
-   controls; defer recognition, recordings and home credentials until requested.
-5. **Deployment:** Pi services, secure phone access, updates and recovery. Revisit
-   Zero renderer performance when the product state protocol is stable.
+2. **Pi display now:** run this same simulator on `robot`, with a production build
+   and a separate Chromium kiosk profile on `/face`; use the phone as the control
+   surface. Configure 1024×600, normal orientation, 100% scaling. Follow
+   [Pi setup](robot/PI-SETUP.md). Drivers and AI remain fake.
+3. **Privacy and access gate — mandatory before real capture or enrollment:**
+   implement explicit pairing/login, authenticated sessions, and authorization on
+   every control API, state/SSE stream, and camera frame/stream endpoint. Cover
+   origin validation and CSRF protection for mutations, session expiry/logout,
+   and revocation of paired devices. Provision trusted HTTPS before enabling a
+   phone microphone; LAN HTTP is only for the simulator. Test unauthenticated,
+   expired/revoked, cross-origin and cross-session access, including open SSE and
+   camera streams after revocation. Real camera/microphone drivers and face
+   enrollment must remain disabled until this gate is implemented and tested.
+4. **Voice provider integration after the gate:** swappable STT, language-model
+   and TTS adapters; OpenAI credentials only in server environment variables;
+   timeouts and cancellation; explicit capture consent, HTTPS phone microphone,
+   audible playback, provider-error recovery. No always-on recording by default.
+5. **Head connection:** authenticated protocol, heartbeat/reconnect and safe
+   failure; real device drivers, calibrated tilt limits, configurable screen/touch
+   rotation defaulting to 0°, on-device checks. Apply the access gate before any
+   real camera/microphone driver can activate.
+6. **Camera/home purpose after the gate:** selected face recognition requires
+   explicit enrollment consent, defined retention, local embedding storage,
+   identity deletion, and tests. Home Assistant needs a real instance, restricted
+   permissions, and server environment credentials. Until then, recognition and
+   home actions remain clearly labeled simulations.
+7. **Deployment:** Pi services, secure phone access, updates and recovery. Measure
+   the current face on the Pi 5 now and then on the Zero when it arrives. The
+   separate constrained benchmark remains an early stress test, not Zero emulation.
+
+The current simulator has no login and must stay on a trusted local network.
+Installing it on the Pi does not satisfy the privacy gate or authorize real
+capture, enrollment, or public exposure.
 
 ## Acceptance checks for this slice
 
@@ -99,5 +127,6 @@ Validation: 11 core tests; TypeScript and production build; phone-width and desk
 Chromium checks including two live clients, interrupted speech, cartridge creation,
 camera privacy, bounded movement, focus/music controls, and a full process restart
 with persistent cartridges and a fresh live snapshot. Physical iPhone Safari and
-Pi hardware have not been tested here. The first next implementation step is the
-selected OpenAI voice adapter and secure phone microphone path.
+Pi hardware have not been tested here. Next: verify the simulator on the Pi 5
+display and from the phone, then implement and test the pairing/authentication
+gate before enabling any real camera, microphone, or face enrollment.

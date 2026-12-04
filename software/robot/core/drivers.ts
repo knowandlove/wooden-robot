@@ -59,6 +59,7 @@ export interface CameraDriver {
   frame(): CameraFrame;
 }
 export interface ScreenDriver {
+  setScreenRotation(rotation: 0 | 180): void;
   setState(state: RobotState, mood: Mode): void;
   touch(x: number, y: number): { x: number; y: number };
 }
@@ -81,7 +82,8 @@ export interface Hardware
 
 // Passive components are modeled as dependencies, not invented control APIs.
 export const SIMULATED_INVENTORY = {
-  screen: "Hosyond 1024×600 screen and GT911 touch; hardware rotation 180°",
+  screen:
+    "Hosyond 1024×600 screen and GT911 touch; upright by default; configurable rotation",
   camera: "Unistorm CSI camera; generated frames only",
   microphone:
     "reSpeaker XVF3800 microphone, direction-of-arrival and hardware mute",
@@ -151,7 +153,7 @@ export class SimulatedHardware implements Hardware {
     screen: {
       state: "idle",
       mood: "companion",
-      rotation: 180,
+      rotation: 0,
       connected: true,
     },
     nfc: { tag: null },
@@ -272,6 +274,12 @@ export class SimulatedHardware implements Hardware {
       speaking: "#edbb6b",
       muted: "#b66d6d",
     }[state];
+  }
+
+  setScreenRotation(rotation: 0 | 180) {
+    if (rotation !== 0 && rotation !== 180)
+      throw new Error("Screen rotation must be 0 or 180 degrees.");
+    this.devices.screen.rotation = rotation;
   }
 
   touch(x: number, y: number) {

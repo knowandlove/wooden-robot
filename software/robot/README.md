@@ -4,6 +4,9 @@ A local robot core and a phone-friendly Next.js control app. No Pi, microphone,
 camera, API key, Supabase account, or cloud service is needed for the first slice.
 All hardware and AI responses are explicitly simulated.
 
+For the freshly imaged Pi `robot` and its 7-inch display, follow
+[Pi setup](PI-SETUP.md): Node installation, full-screen kiosk, and iPhone controls.
+
 ## Run on your laptop or Pi 5
 
 Install Node.js 22.13+ (Node 24 LTS recommended). From the repository root:
@@ -26,8 +29,9 @@ in Safari. Use Share → Add to Home Screen. Allow the web port through your loc
 firewall if needed. The core port should remain loopback-only.
 
 This first slice is for a **trusted local network**. There is no account/login
-system yet. Do not expose it directly to the public Internet. Secure remote access
-and authentication are a separate deployment milestone. Cross-origin browser
+system yet. Do not expose it directly to the public Internet. Pairing/login and
+authenticated APIs/streams are a mandatory gate before any real camera, microphone,
+or face enrollment can be enabled; see the product plan. Cross-origin browser
 commands are rejected, but this is not a substitute for authentication.
 
 The app has a web manifest and home-screen icon. A disconnected page cannot control

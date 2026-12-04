@@ -9,7 +9,9 @@ export interface Cartridge {
   instructions: string;
   focusMinutes: number;
 }
+export type ScreenRotation = 0 | 180;
 export interface Settings {
+  screenRotation: ScreenRotation;
   name: string;
   ledBrightness: number;
   volume: number;
@@ -36,7 +38,7 @@ export interface Snapshot {
     screen: {
       state: RobotState;
       mood: Mode;
-      rotation: number;
+      rotation: ScreenRotation;
       connected: boolean;
     };
     nfc: { tag: string | null };

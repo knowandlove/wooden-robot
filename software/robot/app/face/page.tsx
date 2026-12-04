@@ -8,14 +8,13 @@ export default function FacePage() {
       <Face
         state={robot?.state ?? "idle"}
         mood={robot?.devices.screen.mood ?? "companion"}
-        pan={robot?.devices.servos.pan ?? 0}
-        tilt={robot?.devices.servos.tilt ?? 0}
+        fullBleed
+        rotation={robot?.devices.screen.rotation === 180 ? 180 : 0}
       />
-      <div className="face-status">
+      <div className="face-status" role="status">
         {connected
           ? `${robot?.settings.name} · ${robot?.state} · simulator`
-          : "Disconnected · waiting for robot core"}{" "}
-        <a href="/">Controls ↗</a>
+          : "Disconnected · waiting for robot core"}
       </div>
     </main>
   );
