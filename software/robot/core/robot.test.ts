@@ -212,3 +212,29 @@ test("music demo drives speaker and face, and a new utterance stops the demo", (
     r.close();
   }
 });
+
+test("screen defaults upright, migrates old config and persists configurable rotation", () => {
+  const dir = mkdtempSync(join(tmpdir(), "robot-rotation-"));
+  const store = new ConfigStore(dir);
+  try {
+    const old = defaults();
+    const { screenRotation: unused, ...settingsWithoutRotation } = old.settings;
+    writeFileSync(
+      store.file,
+      JSON.stringify({ ...old, settings: settingsWithoutRotation }),
+    );
+    const r = new Robot(store.load(), (config) => store.save(config));
+    assert.equal(r.snapshot().devices.screen.rotation, 0);
+    assert.equal(r.snapshot().settings.screenRotation, 0);
+    r.saveSettings({ screenRotation: 180 });
+    assert.equal(r.snapshot().devices.screen.rotation, 180);
+    assert.equal(store.load().settings.screenRotation, 180);
+    assert.throws(() => r.saveSettings({ screenRotation: 90 }));
+    assert.throws(() => r.saveSettings({ screenRotation: "180" }));
+    assert.throws(() => r.saveSettings({ screenRotation: null }));
+    assert.equal(r.snapshot().devices.screen.rotation, 180);
+    r.close();
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

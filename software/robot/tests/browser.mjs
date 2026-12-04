@@ -50,6 +50,7 @@ const context = await browser.newContext({
 });
 const page = await context.newPage();
 const face = await context.newPage();
+await face.setViewportSize({ width: 1024, height: 600 });
 const errors = [];
 page.on("pageerror", (error) => errors.push(error.message));
 face.on("pageerror", (error) => errors.push(error.message));
@@ -77,6 +78,55 @@ try {
   await page.getByText("Core connected", { exact: true }).waitFor();
   await face.goto(`${base}/face`);
   await face.locator("canvas").waitFor();
+  const panel = face.locator("canvas");
+  assert.deepEqual(await panel.boundingBox(), {
+    x: 0,
+    y: 0,
+    width: 1024,
+    height: 600,
+  });
+  assert.deepEqual(
+    await panel.evaluate((c) => {
+      const s = getComputedStyle(c);
+      return [s.borderRadius, s.boxShadow, s.transform];
+    }),
+    ["0px", "none", "none"],
+  );
+  assert.equal(await face.locator("a,button").count(), 0);
+  await command({ type: "move", pan: 60, tilt: 15 });
+  assert.deepEqual(await panel.boundingBox(), {
+    x: 0,
+    y: 0,
+    width: 1024,
+    height: 600,
+  });
+  assert.equal(
+    await panel.evaluate((c) => getComputedStyle(c).transform),
+    "none",
+  );
+  await page.getByRole("button", { name: /Settings/ }).click();
+  await page.getByLabel("Screen rotation", { exact: true }).selectOption("180");
+  await face.waitForFunction(
+    () => document.querySelector("canvas")?.dataset.rotation === "180",
+  );
+  assert.deepEqual(await panel.boundingBox(), {
+    x: 0,
+    y: 0,
+    width: 1024,
+    height: 600,
+  });
+  assert.equal((await state()).settings.screenRotation, 180);
+  await page.getByLabel("Screen rotation", { exact: true }).selectOption("0");
+  await face.waitForFunction(
+    () => document.querySelector("canvas")?.dataset.rotation === "0",
+  );
+  await panel.screenshot({ path: "/tmp/robot-pi-face.png" });
+  await page.getByRole("button", { name: /Overview/ }).click();
+  await command({ type: "move", pan: 0, tilt: 0 });
+  console.log(
+    "PASS full-bleed 1024x600 face, configurable rotation, and no head transforms",
+  );
+
   assert.ok(
     await page.evaluate(
       () => document.documentElement.scrollWidth <= innerWidth,

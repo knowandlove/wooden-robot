@@ -54,6 +54,7 @@ export class Robot extends EventEmitter {
     this.config = structuredClone(config);
     this.hardware.setBrightness(config.settings.ledBrightness);
     this.hardware.setVolume(config.settings.volume);
+    this.hardware.setScreenRotation(config.settings.screenRotation);
     this.log(
       "Simulator online. No hardware, microphone, or camera is connected.",
     );
@@ -393,6 +394,7 @@ export class Robot extends EventEmitter {
     this.config = next;
     this.hardware.setBrightness(next.settings.ledBrightness);
     this.hardware.setVolume(next.settings.volume);
+    this.hardware.setScreenRotation(next.settings.screenRotation);
     this.log("Settings saved.");
     this.update();
     return this.snapshot();

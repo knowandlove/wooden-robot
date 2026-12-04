@@ -16,7 +16,12 @@ export interface Configuration {
 }
 export const defaults = (): Configuration => ({
   version: 1,
-  settings: { name: "Wooden Robot", ledBrightness: 0.15, volume: 0.5 },
+  settings: {
+    name: "Wooden Robot",
+    ledBrightness: 0.15,
+    volume: 0.5,
+    screenRotation: 0,
+  },
   cartridges: [
     {
       id: "companion",
@@ -107,7 +112,12 @@ export function cartridge(value: unknown, create = false): Cartridge {
 }
 export function settings(value: unknown): Settings {
   const s = object(value);
+  // Existing simulator configurations predate rotation; migrate to upright.
+  const rotation = s.screenRotation === undefined ? 0 : s.screenRotation;
+  if (rotation !== 0 && rotation !== 180)
+    throw new Error("Screen rotation must be 0 or 180 degrees.");
   return {
+    screenRotation: rotation,
     name: text(s.name, "Robot name", 60),
     ledBrightness: number(s.ledBrightness, "LED brightness", 0, LED_CAP),
     volume: number(s.volume, "Volume", 0, 1),

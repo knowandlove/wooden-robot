@@ -1,4 +1,4 @@
-# Wooden Robot — Hardware Contract v1.1
+# Wooden Robot — Hardware Contract v1.2
 **Owner: Claude (hardware). Software agents: read only.**
 
 This is the source of truth for hardware. Everything described here is already
@@ -8,6 +8,8 @@ If something here is wrong or blocks you, raise it in `REQUESTS.md` — do not
 quietly design around it. See `AGENTS.md` for how the repo is divided.
 
 ### Changelog
+- **v1.2** (3 Dec 2026) — screen orientation corrected: as assembled, the
+  picture is upright with no software rotation. Added the dev machine in §2.
 - **v1.1** (3 Dec 2026) — moved into the shared repo. Reporting now happens
   through `REQUESTS.md` and pull requests rather than copy-paste.
 - **v1.0** (3 Dec 2026) — first version.
@@ -50,6 +52,12 @@ There are two computers and they are **not** interchangeable.
 The cost is a network hop between the two, and a very small computer driving a
 1024 × 600 screen.
 
+### Dev machine (as of 3 Dec 2026)
+The Pi 5 is freshly imaged with Raspberry Pi OS 64-bit (desktop), hostname
+`robot`, SSH and Raspberry Pi Connect on, 4 GB RAM, 230 GB card. The 7" screen
+is connected to it in its wooden frame. The Zero has not arrived, so for now the
+Pi 5 is both the brain and the stand-in for the head.
+
 ### The 512 MB problem — read this before you design anything
 
 The head has 512 MB of RAM and a 1 GHz A53. Running Chromium in kiosk mode to
@@ -75,7 +83,7 @@ Everything below is ordered or owned. Do not assume other hardware exists.
 
 | Part | How it connects | Notes |
 |---|---|---|
-| Hosyond 7" IPS touchscreen, 1024 × 600 | mini-HDMI (flat 20-pin FPC ribbon) + micro-USB for touch and power | GT911 capacitive touch. **The board is mounted rotated 180°** in the frame, so the display must be rotated in software. Backlight is a hardware switch — no software dimming. |
+| Hosyond 7" IPS touchscreen, 1024 × 600 | mini-HDMI (flat 20-pin FPC ribbon) + micro-USB for touch and power | GT911 capacitive touch. As assembled on 3 Dec the picture is **upright with no software rotation**. Keep rotation as one config setting anyway, in case the board is ever refitted the other way. Backlight is a hardware switch — no software dimming. |
 | Unistorm Pi Zero camera, 5 MP, 72° | CSI ribbon, ~2 in long | Mounted in the gap between two dome rings. The short cable means the Zero sits directly behind it. |
 | reSpeaker Flex XVF3800 Circular-4 | USB-C to the Zero, via the USB hub HAT | Two boards joined by a 20 cm ribbon: a 73 mm circular 4-mic array in the top of the dome, core board lower down. Echo cancellation, beamforming and **direction of arrival** all run on the board. Has a built-in 5 W speaker amp and a hardware mute button with LED. |
 | Mono enclosed speaker, 4 Ω 5 W | 2-pin JST into the reSpeaker core board | Not separately amplified. Do not plan for one. |
