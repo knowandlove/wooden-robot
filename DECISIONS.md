@@ -113,3 +113,22 @@ Jason decided this in chat with Claude. Software should read this before plannin
 
 - The Yoga's speaker and mics are untested for this use, and sound under Linux on this model is unproven (hence Windows).
 - The pin map in CONTRACT.md describes the Pi wiring and is not yet updated for a USB-only hub robot.
+
+### Windows hub setup follow-up — 4 Dec 2026
+
+- Jason requested running `software/robot` on the Windows Yoga hub, then automatic
+  startup after login once the physical face works by hand. Smart App Control
+  stays enabled; administrator steps remain a human handoff.
+- Deployment implementation: reuse installed Git, Node and Edge; production core
+  and web app bind to localhost, with per-user data/logs outside the repository.
+  A dedicated Edge kiosk uses the directly attached 1024×600 screen. This remains
+  the key-free simulator; USB drivers, real voice/camera and aux-bot transport are
+  separate work.
+- Remote Desktop exposes a virtual monitor instead of the physical panel. The
+  Windows launcher waits for a local session with one matching display. Physical
+  display placement and a real login test must be verified at the Yoga before
+  declaring its unattended startup complete.
+- Jason subsequently confirmed that the face fills the physical panel and
+  authorized login startup. The per-user shortcut was installed and its actual
+  launch path tested; a full sign-out/sign-in cycle remains untested. At his
+  request, the canvas and fullscreen face backgrounds are now pure `#000000`.

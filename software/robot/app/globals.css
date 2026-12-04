@@ -953,7 +953,7 @@ input[type="range"] {
   margin: 0;
   padding: 0;
   overflow: hidden;
-  background: #11100f;
+  background: #000000;
   cursor: none;
   touch-action: none;
 }

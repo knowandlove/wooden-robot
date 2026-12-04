@@ -4,7 +4,10 @@ A local robot core and a phone-friendly Next.js control app. No Pi, microphone,
 camera, API key, Supabase account, or cloud service is needed for the first slice.
 All hardware and AI responses are explicitly simulated.
 
-For automatic startup and the current app stress test, follow [Boot setup](BOOT.md).
+For the Windows 11 Yoga hub and its directly connected face display, follow
+[Windows hub setup](WINDOWS.md). It includes manual testing and per-user login startup.
+
+For Pi automatic startup and the current app stress test, follow [Boot setup](BOOT.md).
 
 For the freshly imaged Pi `robot` and its 7-inch display, follow
 [Pi setup](PI-SETUP.md): Node installation, full-screen kiosk, and iPhone controls.
@@ -70,8 +73,9 @@ and cartridge definitions persist; transient conversations and camera identities
 do not. A corrupt configuration causes a clear startup failure; preserve it and
 repair or restore from your backup instead of blindly deleting it.
 
-The whole app currently runs on one machine. The future Pi 5/Zero network adapter
-will implement the same device interfaces; physical drivers are not yet present.
+The whole app currently runs on one machine. The Yoga is now the hub; future
+Pi aux bots will use network adapters behind the same device interfaces.
+Physical drivers are not yet present.
 The existing standalone HTML face and benchmark remain separate reference work.
 
 ## Environment and credentials
@@ -118,5 +122,6 @@ npm run test:browser
 
 If Chromium is already installed, set `CHROMIUM_PATH` to its executable instead
 of downloading another browser. The test creates and removes temporary data, exercises controls,
-and saves screenshots under `/tmp` by default. Set `TEST_BASE_URL` only to exercise
+and saves screenshots in the operating system's temporary directory by default.
+Set `TEST_BASE_URL` only to exercise
 an already-running disposable simulator; that mode changes its transient state.

@@ -17,7 +17,7 @@ async function startService() {
       CORE_PORT: "4200",
       ROBOT_DATA_DIR: directory,
     },
-    stdio: ["ignore", "pipe", "pipe"],
+    stdio: ["ignore", "pipe", "pipe", "ipc"],
   });
   let output = "";
   service.stdout.on("data", (c) => (output += c));
@@ -34,7 +34,7 @@ async function startService() {
 async function stopService() {
   if (!service || service.exitCode !== null) return;
   const stopped = new Promise((resolve) => service.once("exit", resolve));
-  service.kill("SIGTERM");
+  service.send({ type: "shutdown" });
   await stopped;
 }
 const base = process.env.TEST_BASE_URL || "http://localhost:3100";
@@ -202,7 +202,7 @@ try {
   await face.waitForFunction(
     () => document.querySelector("canvas")?.dataset.rotation === "0",
   );
-  await panel.screenshot({ path: "/tmp/robot-pi-face.png" });
+  await panel.screenshot({ path: join(tmpdir(), "robot-pi-face.png") });
   await page.getByRole("button", { name: /Overview/ }).click();
   await command({ type: "move", pan: 0, tilt: 0 });
   console.log(
@@ -304,11 +304,14 @@ try {
   console.log("PASS synthetic camera, servo bounds, cross-origin protection");
   await page.getByRole("button", { name: /Overview/ }).click();
   await page.screenshot({
-    path: process.env.TEST_SCREENSHOT || "/tmp/robot-phone.png",
+    path: process.env.TEST_SCREENSHOT || join(tmpdir(), "robot-phone.png"),
     fullPage: true,
   });
   await page.setViewportSize({ width: 1440, height: 1000 });
-  await page.screenshot({ path: "/tmp/robot-desktop.png", fullPage: true });
+  await page.screenshot({
+    path: join(tmpdir(), "robot-desktop.png"),
+    fullPage: true,
+  });
   const pixel = await page
     .locator("canvas")
     .evaluate((c) => c.getContext("2d").getImageData(322, 300, 1, 1).data[0]);
