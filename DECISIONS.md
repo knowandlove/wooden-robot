@@ -132,3 +132,12 @@ Jason decided this in chat with Claude. Software should read this before plannin
   authorized login startup. The per-user shortcut was installed and its actual
   launch path tested; a full sign-out/sign-in cycle remains untested. At his
   request, the canvas and fullscreen face backgrounds are now pure `#000000`.
+
+### Voice — 4 Dec 2026
+
+- **Locked (Jason, in chat with Claude):** the robot's voice is OpenAI GPT-Live (`gpt-live-1.1`).
+- Sessions open only while someone is talking: a local trigger on the hub starts one (a tap for v1,
+  a wake word later) and a quiet period ends it. No session is held open all day; standby is billed.
+- The API key lives in an environment file on the hub PC. Never in chat, never committed.
+- **Open:** which backend model does the thinking; what his voice sounds like; session length and
+  concurrent-session limits (not found in OpenAI's model page), which matter once aux bots exist.
