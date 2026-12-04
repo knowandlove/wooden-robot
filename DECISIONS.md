@@ -168,3 +168,20 @@ Jason decided this in chat with Claude. Software should read this before plannin
   v1 closes instead of invoking another paid model. Choosing that backend remains
   open. The 30-second quiet timeout passes automated tests; this particular live
   session does not independently verify its physical quiet trigger.
+
+### Voice experience planning — 4 Dec 2026
+
+- Jason asked Codex to own implementation of voice as the project's central
+  experience. He selected a playful, expressive character, durable memory only
+  for facts he explicitly asks to remember, and the current 20-minute daily cap
+  while tuning. These user choices do not select a reasoning model or extra spend.
+- Jason explicitly authorized merging PR #8; it is now merged. Subsequent voice
+  work remains draft PRs for review, without standing authorization to merge.
+- Candidates: one small Yoga-owned Responses worker behind GPT-Live client
+  delegation, shared truthful voice state, short RAM-only continuity after quiet
+  closure, and explicit local fact storage with review/delete controls. See
+  `software/PLAN.md` for the delivery order and acceptance criteria.
+- Proposed, not enabled: an additional $0.25/day reasoning allowance, including
+  evaluation calls; compare GPT-6 Luna and GPT-6.2 Sol under the same limits.
+  OpenAI-managed Responses delegation is the simpler alternative. Architecture,
+  extra spending, final voice and precise continuity retention remain for review.

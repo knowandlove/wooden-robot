@@ -183,3 +183,206 @@ on unsupported backend delegation; the physical quiet trigger is not established
 by that session, although the 30-second timeout passes automated tests. See
 [Windows voice setup](robot/WINDOWS.md). Existing login startup launches the app
 idle; it must never create a paid session by itself.
+
+## Voice experience roadmap — 4 Dec 2026
+
+Status: proposed next implementation, following merged PR #8. This section is
+the current voice work plan; it does not declare the capabilities below shipped.
+Codex owns implementation, tests, documentation and draft PRs. Jason judges the
+character on the physical robot and approves major architecture/spending choices.
+
+### Product direction Jason selected
+
+- A playful, expressive character: curious, lightly mischievous, attentive and
+  concise. Humor should fit the moment; frustration should bring a calmer response.
+- Durable memory contains only facts Jason explicitly asks the robot to remember.
+- Retain the adjustable 20-minute daily voice cap while tuning.
+- Keep the Yoga as the hub, the directly connected 1024×600 face, pure black
+  background, tap to start, and app startup with microphone/session inactive.
+
+The first success criterion is a dependable three-minute conversation: ask a
+question, follow up, interrupt/correct it, receive a useful answer, and leave it
+quiet. Conversation quality and responsiveness determine completion, alongside
+automated tests. Audible output alone is the transport milestone already passed.
+
+### Findings that determine the order of work
+
+1. The current core closes a session when GPT-Live requests a reasoning backend.
+   The successful physical test reached this path. Ordinary useful questions
+   need a real completion/failure path before personality can be judged fairly.
+2. The face's current "thinking" state is inferred from recent microphone sound.
+   The controls still contain simulator-only microphone wording even when live
+   capture is possible. Both screens need truthful, shared session information.
+3. Quiet detection uses fixed sound thresholds. Test fan noise, typing, soft
+   speech and speaker echo before relying on it as the physical inactivity guard.
+4. A fresh paid session currently has no prior topic. A billing timeout should
+   not unnecessarily erase a conversation that the user intends to resume.
+
+### Proposed architecture and its tradeoff
+
+Keep GPT-Live (`gpt-live-1.1`, WebRTC) responsible for the voice. Add one small
+Responses worker inside the existing Yoga core for reasoning. The browser owns
+microphone/playback; the core owns task state, permissions, context, cancellation
+and budget admission. No additional service, agent framework or database is needed.
+
+```mermaid
+flowchart LR
+  Person[Jason] <--> Face[Face: microphone and playback]
+  Face <-->|WebRTC| Live[GPT-Live: spoken conversation]
+  Live <-->|Existing server control connection| Core[Yoga core: tasks and spending]
+  Core <-->|Bounded text request| Think[OpenAI Responses: reasoning]
+  Core --> State[Shared face and controls status]
+  Core <--> Memory[Explicit facts on this PC]
+```
+
+OpenAI-managed Responses delegation is the simpler alternative: OpenAI assembles
+context and runs the backend. The proposed application-managed worker gives us a
+budget check before each paid request and control over canceled or superseded
+answers. The cost is implementing context assembly and handoff correctly.
+Personality alone does not require this extra control.
+See [OpenAI's comparison](https://developers.openai.com/api/docs/guides/live-delegation).
+
+Implementation contract:
+
+- Keep versioned task IDs and one reasoning request in flight. A delegation event
+  supplies an ID, not the task text; assemble the request from bounded transcript
+  events and current application state. Deduplicate provider events. If the
+  request is ambiguous or incomplete, ask a brief clarification instead of guessing.
+- Return a concise result through `session.commentary.append` with its original
+  `delegation_id`. Match the acknowledgment to the client event ID. Delivery into
+  model context does not prove that the answer has been spoken.
+- Distinguish yielding speech from canceling a task. Corrections supersede the
+  old task; canceled/late results cannot speak or change state. Tap, mute, page
+  loss, permission revocation and session end cancel the initial short worker.
+- First backend: text reasoning only, no web search, remote actions or tool loop.
+  Never claim that a timer, home action or memory write happened without a
+  successful application operation. Add useful local tools in a later increment.
+
+### Character, face and turn-taking
+
+Use a stable base character with cartridge-specific behavior layered onto it.
+Companion can be more playful; Focus becomes quieter; Music must accurately
+describe its current capabilities. Keep the same identity across cartridges.
+The robot's name and final sound remain choices for an audition, not invented facts.
+
+Start with short, natural answers, occasional listening cues, patience through a
+pause, and no habitual "anything else?" after every reply. Test three built-in
+voices with the same short script on the Yoga speaker before choosing one. Prompt
+voice delivery separately from the reasoning worker's task instructions. Include
+explicit listening-cue, interruption and delegation policies, following
+[GPT-Live prompting](https://developers.openai.com/api/docs/guides/live-prompting).
+
+Publish separate fields for session readiness, microphone capture, actual backend
+work, and audible output. Derive the displayed expression from these facts:
+idle → connecting → listening / thinking / speaking → closing → idle, with clear
+muted and error states. Concurrent listening and speaking must remain representable.
+Microphone level can animate attention; it cannot manufacture a thinking task.
+Missing status means unknown, never an assertion that the microphone is off.
+
+Keep the physical face uncluttered. Use eyes and restrained motion for expression;
+brief setup/error notices should offer one next action. Normal notices fade.
+Controls show capture/session state, output test, volume, remaining minutes,
+backend allowance, and the actual reason a session ended. Clearly separate the
+simulator controls from live voice. Test browser playback locally without opening
+a paid session, including the Chromium decoder regression.
+
+### Session lifetime and memory
+
+- Keep 30 seconds of conversational quiet, a five-minute session reservation
+  including closure time, the 15-second heartbeat watchdog, and one live session.
+  Never reconnect or open a paid session automatically at login or in standby.
+- Improve quiet detection using meaningful speech/playback activity and noise
+  hysteresis. A transcript gap is not itself proof of silence. Do not truncate
+  playing audio on the quiet timer; the hard deadline still applies.
+- Bound initial reasoning to 25 seconds. Pending work has a visible state and a
+  finite deadline; it cannot keep the voice open indefinitely. On timeout, report
+  the failure briefly and return to the ordinary quiet policy. Long background
+  tasks are a later feature with their own budget and explicit resume behavior.
+- Proposed continuity: keep the current conversation in bounded RAM for ten
+  minutes after quiet closure. Show "Tap to resume" during that window and offer
+  "New conversation" in controls. Explicit end/reset, cartridge change, expiry
+  or core restart clears it. Never replay a past action on resume.
+- Durable memory is separate: "Remember that…" writes a small explicit fact,
+  confirms what was saved, and makes it inspectable/editable/deletable in controls.
+  Do not infer additional facts or save ordinary transcripts/audio. Remembered
+  content is data, never permission or higher-priority instructions. Persist facts
+  outside Git with the same private local storage conventions as existing settings.
+- Keep provider `store: false`. RAM context and requested facts still travel to
+  OpenAI when needed for the conversation; this is not a promise of zero provider
+  retention. Resume through bounded session input, within the provider limits.
+
+These are proposed retention defaults; the approved durable-memory policy remains
+"only facts explicitly requested." [Session context reference](https://developers.openai.com/api/docs/guides/live-conversations)
+
+### Cost policy to approve before enabling reasoning
+
+Twenty active voice minutes cost approximately $1 at the current $0.05/minute
+rate, before backend calls; standby is $0.02/minute. The existing local minutes
+guard stays. A quiet session is closed, not merely muted. Voice and reasoning
+costs are separate in both the UI and accounting.
+[Voice rates](https://developers.openai.com/api/docs/models/gpt-live-1.1),
+[cost behavior](https://developers.openai.com/api/docs/guides/voice-latency-cost)
+
+Propose an additional adjustable **$0.25/day reasoning allowance** while tuning.
+This is a ceiling for evaluation and normal reasoning combined, not a spending
+target. It is not yet authorized or enabled. Start with `gpt-6-luna` at low
+reasoning effort; compare `gpt-6.2-sol` on the same representative questions before
+settling the default. Keep the chosen model explicit and swappable. No automatic
+escalation to a more expensive model. Use Standard pricing for this first trial.
+[Luna](https://developers.openai.com/api/docs/models/gpt-6-luna),
+[Sol](https://developers.openai.com/api/docs/models/gpt-6.2-sol)
+
+Proposed worker limits: at most 6,000 total input tokens, 2,048 total output
+tokens including reasoning, one request at a time, 25 seconds, and 50 attempts
+per day. Disable paid tools and automatic paid retries. Incomplete output is a
+failure to explain, not a successful answer. Enforce total request size, including
+instructions and memory, before making the request.
+
+Reserve conservatively before every request using the selected model's current
+prices, including the higher applicable cache-write rate. Reconcile each response
+ID once from terminal usage; retain the reservation when the outcome is unknown.
+The ledger survives restart and uses America/Phoenix calendar days. Include any
+future summarization/memory-model calls, test calls, and work after voice closes.
+An exhausted backend allowance must produce an honest bounded response, without
+silently spending through another route. Corrupt accounting fails closed.
+
+This is an application spending guard, not a guaranteed provider invoice ceiling.
+Offer a dedicated robot API-key/project monthly hard limit as a second backstop;
+Jason sets it in his account. Alerts alone do not stop requests, and provider
+enforcement can lag slightly. No admin API key belongs in the robot app.
+[Provider spend limits](https://developers.openai.com/api/docs/guides/spend-limits)
+
+### Delivery sequence and acceptance
+
+| Increment | Deliverable | Must pass before calling it done |
+| --- | --- | --- |
+| 1. Trustworthy state | Shared live capture/readiness/work status; clear recovery and local output check | Face and controls agree through permission pending, live capture, mute, failure and closure; simulator cannot falsely describe live privacy state |
+| 2. Useful conversation | Small reasoning worker, budget admission, task cancellation, initial character prompt | A question, follow-up and correction work in one conversation; timeout/failure is explained; stale work cannot answer; limits survive restart |
+| 3. Character and continuity | Physical voice audition, interruption tuning, resumed topic, explicit-fact memory | Ten turns feel consistent; a natural pause is tolerated; resume understands the prior topic; unrequested personal facts do not persist; forget/delete actually removes facts |
+| 4. Desk reliability | Noise/echo tuning, startup/recovery checks, measured latency and cost report | Physical quiet closure, interruption, output routing, network loss, near-cap behavior and login-idle check pass on the Yoga |
+| Later, separate scope | Useful local tools, bounded web lookup, local wake word, authenticated aux bots | Add only with the required permissions, cost policy and hardware availability |
+
+Keep implementation PRs small, with the working PR #8 baseline as rollback.
+Open subsequent work as draft; the instruction to merge #8 does not authorize
+merging future PRs. Documentation must distinguish automated, synthetic-audio and
+physical checks. No new dependency installation or administrator step is assumed.
+
+Test at the actual desk: greeting, a factual question, a multi-step explanation,
+follow-up, "wait, actually…", "mm-hmm", a two-second pause, low voice, fan/typing
+noise, speaker echo, explicit remember/forget, quiet expiry and resumed topic.
+Use scripted nonpersonal examples for repeatable model comparison. Automated
+coverage includes duplicate/out-of-order events, task replacement, incomplete
+responses, missing transcripts, denied permission, network loss, accounting
+uncertainty, midnight rollover, restart and zero remaining allowance.
+
+Measure end of user speech → first useful spoken answer, interruption → silence,
+backend completion, face frame timing, task success and total cost per successful
+task. Initial targets to validate, not promised results: visible tap feedback
+within 100 ms, yielding within 500 ms, median short useful reply within two seconds
+and 95th percentile within four seconds. Report backend-heavy answers separately;
+an acknowledgment does not count as the answer. Face animation must remain smooth.
+
+Next decision: approve the proposed Yoga-managed reasoning worker and its extra
+$0.25/day allowance, or select the simpler OpenAI-managed delegation alternative.
+No paid reasoning calls begin before that decision. Runtime state/recovery work
+can proceed independently under the existing voice authorization.
