@@ -26,6 +26,44 @@ Append only. Nothing moves to **Locked** without Jason saying so.
 - PN532 on I2C (proposed) vs UART (more robust over the long run to the base).
 - Speech-to-text location: on the brain, or cloud.
 
+### Simulator product — 3 Dec 2026
+
+- Jason selected OpenAI as the first provider direction; STT, conversation and TTS
+  stay swappable, with a key-free simulator first. Exact models remain candidates.
+- First cartridges: Companion, Focus timer, Music demo (simulated playback).
+- Camera direction: recognize familiar people. Enrollment consent, local embedding
+  storage, retention/deletion and unknown-person behavior remain to be decided.
+  First slice uses synthetic identities only, never real biometric capture.
+- Home Assistant: plan a real integration when Jason's instance is available.
+  URL, credentials, allowed entities and confirmation rules remain open.
+- Implementation candidates: Next.js phone web app, separate TypeScript core,
+  HTTP commands + SSE snapshots, local atomic JSON configuration. No Supabase
+  or Vercel dependency for the first runnable local slice.
+- Simulator-only tilt range ±20°; real tilt requires calibration. LED brightness
+  capped at 20% pending power testing. Zero renderer benchmark remains parked.
+
+### Pi desktop follow-up — 3 Dec 2026
+
+- CONTRACT v1.2 supersedes the earlier rotation assumption: default 0°; keep an
+  explicit 0°/180° setting for a future refit. The physical `/face` has no bezel.
+- Benchmark work is active again once the Pi desktop is ready, superseding the
+  earlier parked status. The original HTML benchmark and new app are distinct targets.
+- Pairing/login is a required gate before real camera/microphone or enrollment.
+  Pairing method, session policy and HTTPS provisioning remain to be implemented
+  and tested, as specified in PLAN.md; simulator LAN access stays unauthenticated.
+
+### Pi boot follow-up — 3 Dec 2026
+
+- Jason confirmed the simulator works on Pi 5 `robot` as user `scoutbot`.
+- Boot uses a system app service and a desktop-session kiosk user service, with
+  desktop autologin explicitly requested. Chromium uses --password-store=basic
+  in a dedicated robot profile. This does not authorize real capture.
+- Reuse compatible NodeSource Node 22; install the verified Node fallback if the
+  packaged runtime is too old. Service startup pins the selected executable.
+- The current React face has its own 512/384 MiB benchmark, with browser limits
+  separated from the Pi 5 core. Physical results and reboot checks are pending
+  Jason's Pi Connect run; cloud tests are not Zero performance evidence.
+
 ## Open questions
 
 1. Can the Zero 2 W drive the face at 1024×600 smoothly, and with what renderer?
