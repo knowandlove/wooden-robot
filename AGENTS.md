@@ -18,7 +18,19 @@ is already ordered, wired or glued. It overrides your assumptions.
 | `DECISIONS.md` | shared | append; never move an item to Locked yourself |
 
 Never edit a file outside `software/`, except to append to `REQUESTS.md` and
-`DECISIONS.md`. Open a pull request; Jason reviews and merges.
+`DECISIONS.md`. Open a pull request; Jason reviews and merges. **Never merge a
+pull request yourself, even if you have permission to.** Claude reads each one
+before Jason merges it.
+
+## Working on the Pi
+
+A local session on Jason's Mac reaches the Pi 5 over SSH as
+`scoutbot@robot.local` with the key at `~/.ssh/robot_pi`.
+
+- Never ask for a password, in chat or anywhere else. When a step needs `sudo`,
+  stop and give Jason the exact command to run himself.
+- Keep command approvals on. Ask before anything destructive on the Pi or the Mac.
+- Never touch anything on the Mac outside this repo's folder.
 
 ## Never do these
 
