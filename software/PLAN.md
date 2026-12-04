@@ -186,8 +186,9 @@ idle; it must never create a paid session by itself.
 
 ## Voice experience roadmap — 4 Dec 2026
 
-Status: proposed next implementation, following merged PR #8. This section is
-the current voice work plan; it does not declare the capabilities below shipped.
+Status: implementation roadmap following merged PR #8, updated with Jason's
+review answers. The Yoga-managed reasoning worker and extra $0.25/day allowance
+are approved. This section does not declare the capabilities below shipped.
 Codex owns implementation, tests, documentation and draft PRs. Jason judges the
 character on the physical robot and approves major architecture/spending choices.
 
@@ -195,7 +196,11 @@ character on the physical robot and approves major architecture/spending choices
 
 - A playful, expressive character: curious, lightly mischievous, attentive and
   concise. Humor should fit the moment; frustration should bring a calmer response.
-- Durable memory contains only facts Jason explicitly asks the robot to remember.
+- Durable voice memory requires an explicit request, exact read-back, and a yes
+  before saving. Anyone in the room may speak; identity must not be inferred.
+- A dedicated memory page in the robot app owns add, edit, delete and search,
+  backed by a small local database outside Git. Phone access with secure sign-in
+  is required from the first release. Existing mem0 memory stays separate.
 - Retain the adjustable 20-minute daily voice cap while tuning.
 - Keep the Yoga as the hub, the directly connected 1024×600 face, pure black
   background, tap to start, and app startup with microphone/session inactive.
@@ -218,7 +223,7 @@ automated tests. Audible output alone is the transport milestone already passed.
 4. A fresh paid session currently has no prior topic. A billing timeout should
    not unnecessarily erase a conversation that the user intends to resume.
 
-### Proposed architecture and its tradeoff
+### Approved reasoning architecture and its tradeoff
 
 Keep GPT-Live (`gpt-live-1.1`, WebRTC) responsible for the voice. Add one small
 Responses worker inside the existing Yoga core for reasoning. The browser owns
@@ -279,8 +284,13 @@ muted and error states. Concurrent listening and speaking must remain representa
 Microphone level can animate attention; it cannot manufacture a thinking task.
 Missing status means unknown, never an assertion that the microphone is off.
 
-Keep the physical face uncluttered. Use eyes and restrained motion for expression;
-brief setup/error notices should offer one next action. Normal notices fade.
+Make capture impossible to miss: a steady high-contrast microphone icon and
+**MIC LIVE** text stay visible whenever a track is live, including setup, silence,
+thinking and speaking. Permission pending and unknown status are distinct. No
+animation, color change or fading notice may hide this privacy state. Listening
+and speaking eyes follow smoothed measured input/output, preserving overlap.
+Keep the physical face otherwise uncluttered. Brief setup/error notices should
+offer one next action. Normal notices fade; the microphone indicator does not.
 Controls show capture/session state, output test, volume, remaining minutes,
 backend allowance, and the actual reason a session ended. Clearly separate the
 simulator controls from live voice. Test browser playback locally without opening
@@ -302,19 +312,32 @@ a paid session, including the Chromium decoder regression.
   minutes after quiet closure. Show "Tap to resume" during that window and offer
   "New conversation" in controls. Explicit end/reset, cartridge change, expiry
   or core restart clears it. Never replay a past action on resume.
-- Durable memory is separate: "Remember that…" writes a small explicit fact,
-  confirms what was saved, and makes it inspectable/editable/deletable in controls.
-  Do not infer additional facts or save ordinary transcripts/audio. Remembered
-  content is data, never permission or higher-priority instructions. Persist facts
-  outside Git with the same private local storage conventions as existing settings.
+- Durable memory is separate: "Remember that…" creates only a RAM proposal.
+  Repeat and display its exact final wording, ask whether to remember it, and
+  wait for a clear yes before writing. Never save first and confirm afterward.
+  A correction requires a new read-back. Silence, no, unrelated speech, a changed
+  topic, session end, mute or restart discard the proposal. Expire it 30 seconds
+  after playback finishes. Reject self-echo, overlapping speech and duplicate or
+  stale confirmations. "Yes, but…" is a correction, not consent to the old text.
+- The dedicated memory app provides a comparable review-and-confirm step for
+  typed edits and selected imports. Drafts do not autosave. Facts retain source
+  and confirmation metadata; a room speaker is unverified, never assumed to be
+  Jason. A spoken yes confirms the exact content, not the speaker's identity or
+  permission to administer all memory. Remembered content is data, not authority.
+- Delete removes the fact and derived local copies, invalidates in-flight work,
+  and clears temporary context that contains it. If already sent into a live
+  session, close that session and require a fresh tap. Do not keep deleted text
+  in audit logs or automatically recreate it from history. No ordinary transcript
+  or audio archive is introduced. mem0 originals are never changed by local edits.
 - Keep provider `store: false`. RAM context and requested facts still travel to
   OpenAI when needed for the conversation; this is not a promise of zero provider
   retention. Resume through bounded session input, within the provider limits.
 
-These are proposed retention defaults; the approved durable-memory policy remains
-"only facts explicitly requested." [Session context reference](https://developers.openai.com/api/docs/guides/live-conversations)
+Temporary continuity retention remains proposed. The durable rule is explicit
+request plus read-back plus confirmation before writing.
+[Session context reference](https://developers.openai.com/api/docs/guides/live-conversations)
 
-### Cost policy to approve before enabling reasoning
+### Approved allowance and isolated OpenAI project
 
 Twenty active voice minutes cost approximately $1 at the current $0.05/minute
 rate, before backend calls; standby is $0.02/minute. The existing local minutes
@@ -323,9 +346,10 @@ costs are separate in both the UI and accounting.
 [Voice rates](https://developers.openai.com/api/docs/models/gpt-live-1.1),
 [cost behavior](https://developers.openai.com/api/docs/guides/voice-latency-cost)
 
-Propose an additional adjustable **$0.25/day reasoning allowance** while tuning.
+Jason approved an additional adjustable **$0.25/day reasoning allowance** while tuning.
 This is a ceiling for evaluation and normal reasoning combined, not a spending
-target. It is not yet authorized or enabled. Start with `gpt-6-luna` at low
+target. Enable it only after the dedicated robot project/key is configured and
+the implementation is reviewed. Start with `gpt-6-luna` at low
 reasoning effort; compare `gpt-6.2-sol` on the same representative questions before
 settling the default. Keep the chosen model explicit and swappable. No automatic
 escalation to a more expensive model. Use Standard pricing for this first trial.
@@ -347,19 +371,24 @@ An exhausted backend allowance must produce an honest bounded response, without
 silently spending through another route. Corrupt accounting fails closed.
 
 This is an application spending guard, not a guaranteed provider invoice ceiling.
-Offer a dedicated robot API-key/project monthly hard limit as a second backstop;
-Jason sets it in his account. Alerts alone do not stop requests, and provider
-enforcement can lag slightly. No admin API key belongs in the robot app.
+Use a separate **Wooden Robot** OpenAI project and its own service-account key;
+Jason requested isolation from his other work. Suggested project hard limit:
+$40/month, covering 31 days at $1.25/day with a small margin. Jason sets it in
+his account, not at organization level. Alerts alone do not stop requests, and
+provider enforcement can lag slightly. Shared organization limits and credit
+balance still apply. No admin API key belongs in the robot app. Setup instructions
+are in [WINDOWS.md](robot/WINDOWS.md#separate-openai-project-for-the-robot).
 [Provider spend limits](https://developers.openai.com/api/docs/guides/spend-limits)
 
 ### Delivery sequence and acceptance
 
 | Increment | Deliverable | Must pass before calling it done |
 | --- | --- | --- |
-| 1. Trustworthy state | Shared live capture/readiness/work status; clear recovery and local output check | Face and controls agree through permission pending, live capture, mute, failure and closure; simulator cannot falsely describe live privacy state |
+| 1. Visible capture and expressive voice | Persistent MIC LIVE; separate readiness/capture/work state; measured-audio listening and speaking | Setup before provider connection, quiet and simultaneous speech never hide capture; stale or missing status never claims OFF; face stays smooth |
 | 2. Useful conversation | Small reasoning worker, budget admission, task cancellation, initial character prompt | A question, follow-up and correction work in one conversation; timeout/failure is explained; stale work cannot answer; limits survive restart |
-| 3. Character and continuity | Physical voice audition, interruption tuning, resumed topic, explicit-fact memory | Ten turns feel consistent; a natural pause is tolerated; resume understands the prior topic; unrequested personal facts do not persist; forget/delete actually removes facts |
-| 4. Desk reliability | Noise/echo tuning, startup/recovery checks, measured latency and cost report | Physical quiet closure, interruption, output routing, network loss, near-cap behavior and login-idle check pass on the Yoga |
+| 3. Memory hub | Dedicated page, local database, secure phone access, add/edit/delete/search, confirmed voice writes | Exact read-back precedes every voice save; canceled proposals stay absent; edits/deletes affect retrieval and active context; phone authentication and revocation pass |
+| 4. Character and desk reliability | Voice audition, interruption tuning, resumed topic, noise/echo tuning, startup/recovery checks | Ten turns feel consistent; physical quiet closure, interruption, network loss, near-cap behavior and login-idle checks pass; report actual latency and cost |
+| 5. Enclosed-body acceptance | Repeat acoustic tuning after wood rings and speaker drum are built | Quiet voice, typing/fan noise, playback echo, overlap and quiet expiry work in the final enclosure at normal and high volumes |
 | Later, separate scope | Useful local tools, bounded web lookup, local wake word, authenticated aux bots | Add only with the required permissions, cost policy and hardware availability |
 
 Keep implementation PRs small, with the working PR #8 baseline as rollback.
@@ -382,7 +411,97 @@ within 100 ms, yielding within 500 ms, median short useful reply within two seco
 and 95th percentile within four seconds. Report backend-heavy answers separately;
 an acknowledgment does not count as the answer. Face animation must remain smooth.
 
-Next decision: approve the proposed Yoga-managed reasoning worker and its extra
-$0.25/day allowance, or select the simpler OpenAI-managed delegation alternative.
-No paid reasoning calls begin before that decision. Runtime state/recovery work
-can proceed independently under the existing voice authorization.
+### Memory hub: approved scope and access design
+
+**Robot Memory** is a dedicated page at `/memory`, with its own navigation and
+direct entry point from the robot app. On the Yoga it is reached at
+`http://127.0.0.1:3000/memory`. The database will be
+`%LOCALAPPDATA%\WoodenRobot\memory\memory.sqlite3`, outside the repository.
+The installed Node 24.18.0 includes SQLite; a local in-memory probe confirmed it,
+so this storage choice does not require another package or database service.
+
+Phone access with secure sign-in is part of v1, not a later enhancement. Select
+and document the HTTPS/identity path before exposing the app beyond loopback.
+Preserve pairing, origin checks, revocation and server-only keys; never open a
+plain LAN HTTP port as a shortcut. Any missing software and administrator steps
+must be explained before installation. Desktop and phone access use the same
+database and changes; there is no second phone copy or cloud memory store.
+
+Access proposal after checking this PC: Tailscale is already installed, running
+and signed into an existing private network; Serve is not configured. Recommend
+private HTTPS Serve, with the phone signed into that network, an explicit owner
+identity allowlist, and a Secure/HttpOnly app session. Validate the exact trusted
+HTTPS origin and owner identity on every protected request, retain CSRF checks
+and revocation, and keep the kiosk's localhost access separate. Never send the
+reusable hub pairing secret to the phone or enable public Funnel. The current
+app only accepts localhost HTTP, so proxy and authentication tests must precede
+enabling Serve. Confirm this access route with Jason before building it.
+[Private HTTPS and identity](https://tailscale.com/docs/features/tailscale-serve),
+[phone setup](https://tailscale.com/docs/install/ios)
+
+The page lists the robot's saved household facts with exact wording, source,
+confirmation date, search, add, edit and delete. Distinguish facts from editable
+personality instructions and temporary context. This is the hub for household
+information the robot stores, not a claim to enumerate a model's training data.
+Room confirmations must not silently attribute first-person statements to Jason.
+The shared-room visibility policy must be explicit before private facts are used
+in a conversation with an unidentified speaker.
+
+### Selective mem0 import: feasibility researched, access not verified
+
+Keep Jason's existing mem0 separate. The proposed import only reads a selected
+scope and copies individually chosen memories into the robot database, after
+showing the exact text and confirmation. No automatic polling, background sync,
+write-back, upstream edits or deletions. A copied fact has its own local identity.
+
+Mem0's documented paginated read API returns stable IDs, exact memory text and
+timestamps; single-record reads expose additional provenance. That makes a picker
+and one-way copy technically practical. Record source `mem0`, source record ID,
+source update time and copy time. Re-fetch a selected record before confirmation
+if it changed; prevent duplicate accidental imports without replacing local edits.
+Prefer these raw reads to a schema-transforming export job, which could alter the
+wording or obscure per-record provenance.
+[List API](https://docs.mem0.ai/api-reference/memory/get-memories),
+[record API](https://docs.mem0.ai/api-reference/memory/get-memory),
+[export behavior](https://docs.mem0.ai/platform/features/memory-export)
+
+The existing Codex mem0 connection could not complete a one-record read. Jason
+reported OAuth `invalid_request` with a client registration not found. No memory
+was copied or changed, and this is not evidence that his underlying data is lost.
+The robot cannot inherit Codex's connector credentials. A direct read integration
+needs its own server-only mem0 credential and explicit source scope, or a reviewed
+raw export with IDs. Research supports feasibility, not yet an operational account
+connection or a commitment to a particular authentication route. Confirm whether
+the existing store is Mem0 Platform, an OpenMemory integration or a self-hosted
+store; a newly created Platform key is not proof it reaches that same data.
+
+### Research gate before every increment
+
+Before implementation, check current primary documentation/research, give Jason a
+brief cited finding, compare it with the existing plan, then record the choice and
+acceptance checks. Refresh relevant sources at the start of later increments;
+this first research pass is not a permanent substitute.
+
+- **Face/capture:** W3C distinguishes capture from permission, and WCAG calls for
+  cues beyond color plus reduced-motion support. Improvement over the old plan:
+  capture status starts before provider setup and never disappears during speech;
+  expressions follow actual sound. [Capture](https://www.w3.org/TR/mediacapture-streams/#privacy-indicator-requirements),
+  [color](https://www.w3.org/WAI/WCAG22/Understanding/use-of-color.html),
+  [motion](https://www.w3.org/WAI/WCAG22/Understanding/animation-from-interactions.html)
+- **Turn-taking/reasoning:** Live is full duplex; a commentary acknowledgment is
+  context delivery, not speech completion. Prompted yielding is not precise
+  playback control. Improvement: track capture, playback and bounded task state
+  independently, reject superseded results and measure interruption on the desk.
+  [Delegation](https://developers.openai.com/api/docs/guides/live-delegation),
+  [prompting](https://developers.openai.com/api/docs/guides/live-prompting)
+- **Memory:** current guidance emphasizes source tracking, isolation, review and
+  treating retrieved content as data. Improvement: confirmation happens before a
+  write, the dedicated hub owns all local copies, and deletion clears active
+  context as well as rows. Room speech is not identity authentication.
+  [OWASP memory](https://genai.owasp.org/agentic-applications-2026/asi06-memory-context-poisoning/),
+  [agent guidance](https://cheatsheetseries.owasp.org/cheatsheets/AI_Agent_Security_Cheat_Sheet.html)
+
+After the wooden body is assembled, repeat noise-floor, echo, quiet-timeout and
+interruption tests with the microphones behind the actual rings and the speaker
+inside the drum. Save settings/results separately from the open-desk baseline.
+Passing tests before assembly does not establish acceptance after enclosure.

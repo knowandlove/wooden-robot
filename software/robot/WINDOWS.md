@@ -147,6 +147,31 @@ compare them with the browser's output activity and the physical speaker check.
 Chromium can report zero received energy while the muted WebRTC playback driver
 feeds audible Web Audio output; `hadOutput` is the relevant local signal.
 
+## Separate OpenAI project for the robot
+
+Jason requested a separate project and key so the robot's monthly limit applies
+to its own work. In the [OpenAI dashboard](https://platform.openai.com/settings/):
+
+1. Create a project named **Wooden Robot**, then select it.
+2. In this project's **Limits**, set **$40/month** and turn on **Enforce a hard
+   limit**. This suggested ceiling covers 31 days at $1/day voice plus the approved
+   $0.25/day reasoning allowance. Optional alerts at $20 and $30 provide notice.
+3. Under this project's **Members**, create a service account called **yoga-hub**.
+   Its key belongs to this project. Enable `gpt-live-1.1` model access; the bounded
+   reasoning increment initially uses `gpt-6-luna` when explicitly enabled.
+4. Replace only `OPENAI_API_KEY=` in
+   `C:\Users\jason\AppData\Local\WoodenRobot\voice.env` with this new key. Do not
+   paste it into chat, commands or Git. No admin API key is needed. Do not revoke
+   an old shared key that other work still uses.
+
+Project spend enforcement affects that project; organization limits and shared
+credit balance still apply across projects. Enforcement can lag slightly, and
+alerts alone do not stop requests. Keep the existing 20-minute application guard
+and the approved separate reasoning guard as well. Account setup and the new key
+have not been verified by writing these instructions.
+[Project setup](https://help.openai.com/en/articles/9186755-managing-projects-in-the-api-platform),
+[spend limits](https://developers.openai.com/api/docs/guides/spend-limits)
+
 ## Enable login startup after the manual check
 
 Only after the physical face works, run the following. Registration can be done

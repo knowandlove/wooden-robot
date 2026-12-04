@@ -185,3 +185,50 @@ Jason decided this in chat with Claude. Software should read this before plannin
   evaluation calls; compare GPT-6 Luna and GPT-6.2 Sol under the same limits.
   OpenAI-managed Responses delegation is the simpler alternative. Architecture,
   extra spending, final voice and precise continuity retention remain for review.
+
+### Robot form — 4 Dec 2026 (hardware, Claude with Jason)
+
+- **Signed off by Jason:** the head is no longer a sphere. It is a "tiny television": the framed 7 inch screen is
+  the face, with nine spaced wood rings behind it tapering to a solid back cap, on four front-to-back rods.
+  Cut files exist (`hardware/cad/tvhead_fab.py`). The sphere dome (kit 3) is shelved.
+- **Signed off:** a short printed neck (62 mm wide, 30 mm tall, matte black) between body and head. It is the
+  future turning joint; the motor would sit in the head. The 6814 bearing no longer fits this design.
+- **Candidate, liked but no files yet:** the body is a drum of spaced wood rings that encases the Yoga and the
+  cartridge collar (about 154 mm wide, 84 mm tall), open at the back for ports. Blocked on photos of the Yoga's
+  vents, underside and edges.
+- Screen is still 1024x600, upright, driven from the Yoga. Nothing here changes the face software.
+- Software note: the Yoga's two microphones will sit behind wood rings once the body exists, and the speaker inside
+  a wood drum. Noise, echo and quiet-detection tuning should be repeated after the body is built.
+
+### Voice plan answers — 4 Dec 2026 (Jason, in chat with Claude, after reading the PR #9 review)
+
+- **Locked:** the extra reasoning allowance of $0.25 per day is approved.
+- **Locked:** before saving a "remember that" fact, the robot repeats it back and waits for a yes.
+- **Locked:** Jason wants one dedicated memory app where he manages everything the robot knows; it is the memory hub.
+  Where it lives and whether it connects to any memory system he already uses is open.
+- **Locked:** the listening and talking animations on the face need work; Jason judged them not good enough yet.
+- **Locked:** before building, agents research current best practice for the thing being built and say whether it
+  beats what they already planned.
+- **Candidate, not confirmed by Jason:** the Yoga-managed reasoning worker (versus OpenAI-managed delegation).
+
+### Voice implementation follow-up — 4 Dec 2026 (Jason in Codex)
+
+- Jason subsequently approved the Yoga-managed reasoning worker. The approved
+  extra allowance remains $0.25/day, alongside the current 20-minute voice cap.
+- Memory is its own page in the robot app with a small local database outside
+  the repo, listing saved facts with add/edit/delete/search. Jason selected phone
+  access from the start with secure sign-in. The secure access mechanism remains
+  a proposal; no plain LAN exposure is authorized as a substitute.
+- Existing mem0 memory stays separate. Jason wants individual selected copies,
+  each labeled with its source, and no automatic sync. Research feasibility before
+  committing to the import implementation. The current connector reconnection
+  fails because its OAuth client registration is not found; no facts were copied.
+- Before any spoken remember request persists, repeat its exact wording and wait
+  for a yes. A request alone is not confirmation; canceled or changed proposals
+  must not save. This supersedes the earlier save-then-confirm plan wording.
+- Jason requested a dedicated OpenAI project/key for the robot. Configure a
+  project-scoped monthly limit, preserving the separate daily application guards.
+- Research current practice and explain/cite the findings before each increment.
+  Make live microphone capture unmistakable during listening and talking. Repeat
+  noise, echo and quiet tuning once wood rings surround the mics and the speaker
+  sits inside the wooden drum. All new PRs remain drafts; do not merge.
