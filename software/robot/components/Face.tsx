@@ -65,7 +65,7 @@ export default function Face({
       gazeY += (targetY - gazeY) * follow;
       const x = context;
       x.clearRect(0, 0, 1024, 600);
-      x.fillStyle = "#11100f";
+      x.fillStyle = "#000000";
       x.fillRect(0, 0, 1024, 600);
 
       let eye = "#ffe9c9";
@@ -217,7 +217,7 @@ export default function Face({
           width: "100%",
           height: fullBleed ? "100%" : "auto",
           display: "block",
-          background: "#11100f",
+          background: "#000000",
           borderRadius: fullBleed ? 0 : "12%",
           transform: fullBleed
             ? rotation === 180

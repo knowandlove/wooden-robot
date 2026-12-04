@@ -128,3 +128,7 @@ Jason decided this in chat with Claude. Software should read this before plannin
   Windows launcher waits for a local session with one matching display. Physical
   display placement and a real login test must be verified at the Yoga before
   declaring its unattended startup complete.
+- Jason subsequently confirmed that the face fills the physical panel and
+  authorized login startup. The per-user shortcut was installed and its actual
+  launch path tested; a full sign-out/sign-in cycle remains untested. At his
+  request, the canvas and fullscreen face backgrounds are now pure `#000000`.

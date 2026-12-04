@@ -66,7 +66,9 @@ is needed. Phone/LAN access is not enabled by this launcher.
 
 ## Enable login startup after the manual check
 
-Only after the physical face works, run from the local desktop:
+Only after the physical face works, run the following. Registration can be done
+from the local desktop or Remote Desktop after that manual check; the launcher
+still waits for the physical local display before opening the kiosk.
 
 ```powershell
 .\scripts\install-windows-startup.ps1 -ManualRunVerified

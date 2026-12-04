@@ -18,10 +18,8 @@ if ($Remove) {
     return
 }
 if (-not $ManualRunVerified) { throw 'First run the hub by hand and verify the face on the physical display. Then rerun with -ManualRunVerified.' }
-Add-Type -AssemblyName System.Windows.Forms
-if ([System.Windows.Forms.SystemInformation]::TerminalServerSession) { throw 'Install from the local PC desktop after checking its physical face, not Remote Desktop.' }
-$matching = @([System.Windows.Forms.Screen]::AllScreens | Where-Object { $_.Bounds.Width -eq 1024 -and $_.Bounds.Height -eq 600 })
-if ($matching.Count -ne 1) { throw 'Set exactly one physical display to 1024x600 and 100% scale before enabling startup.' }
+# Registration is allowed from Remote Desktop after the physical manual check.
+# The launcher itself still waits for the correct local console display.
 $node = (Get-Command node.exe -ErrorAction Stop).Source
 $launcher = Join-Path $PSScriptRoot 'start-windows-hub.ps1'
 foreach ($port in @(3000, 4100)) {
