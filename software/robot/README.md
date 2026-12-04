@@ -4,6 +4,8 @@ A local robot core and a phone-friendly Next.js control app. No Pi, microphone,
 camera, API key, Supabase account, or cloud service is needed for the first slice.
 All hardware and AI responses are explicitly simulated.
 
+For automatic startup and the current app stress test, follow [Boot setup](BOOT.md).
+
 For the freshly imaged Pi `robot` and its 7-inch display, follow
 [Pi setup](PI-SETUP.md): Node installation, full-screen kiosk, and iPhone controls.
 

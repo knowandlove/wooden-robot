@@ -130,3 +130,20 @@ with persistent cartridges and a fresh live snapshot. Physical iPhone Safari and
 Pi hardware have not been tested here. Next: verify the simulator on the Pi 5
 display and from the phone, then implement and test the pairing/authentication
 gate before enabling any real camera, microphone, or face enrollment.
+
+
+## Pi boot and current-face benchmark follow-up
+
+The Pi desktop simulator has been confirmed working by Jason. Provide a single
+installer for system app service plus graphical-session kiosk, reusing NodeSource
+Node 22 when compatible or installing a verified fallback. Enable desktop
+autologin for the invoking user (scoutbot), preserve settings and existing desktop
+startup configuration, use --password-store=basic, and always serve the eyes-only
+full-bleed /face route. Require a physical reboot/idle-blanking check on robot.
+
+The new benchmark targets the live React face at 512/384 MiB and quarter CPU;
+Chromium and its supervisor are capped, while the Pi 5 core/web server remain
+outside. It pauses/restores only the managed kiosk. It cannot prove Zero hardware
+performance. Jason will run it through Pi Connect because this cloud environment
+has no route to robot.local. See robot/BOOT.md for the command and reports.
+The real camera/microphone pairing and authentication gate above remains in force.

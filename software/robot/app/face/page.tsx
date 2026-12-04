@@ -1,8 +1,46 @@
 "use client";
+import { useEffect } from "react";
 import Face from "../../components/Face";
 import { useRobot } from "../../components/useRobot";
 export default function FacePage() {
-  const { robot, connected } = useRobot();
+  const { robot } = useRobot();
+  useEffect(() => {
+    let stopped = false;
+    let pending = false;
+    let lock: WakeLockSentinel | null = null;
+    async function keepScreenAwake() {
+      if (
+        document.visibilityState !== "visible" ||
+        !navigator.wakeLock ||
+        pending ||
+        lock
+      )
+        return;
+      pending = true;
+      try {
+        const acquired = await navigator.wakeLock.request("screen");
+        if (stopped || document.visibilityState !== "visible") {
+          await acquired.release();
+          return;
+        }
+        lock = acquired;
+        acquired.addEventListener("release", () => {
+          if (lock === acquired) lock = null;
+        });
+      } catch {
+        /* The desktop may deny wake lock; face rendering still works. */
+      } finally {
+        pending = false;
+      }
+    }
+    void keepScreenAwake();
+    document.addEventListener("visibilitychange", keepScreenAwake);
+    return () => {
+      stopped = true;
+      document.removeEventListener("visibilitychange", keepScreenAwake);
+      void lock?.release();
+    };
+  }, []);
   return (
     <main className="fullscreen-face">
       <Face
@@ -11,11 +49,6 @@ export default function FacePage() {
         fullBleed
         rotation={robot?.devices.screen.rotation === 180 ? 180 : 0}
       />
-      <div className="face-status" role="status">
-        {connected
-          ? `${robot?.settings.name} · ${robot?.state} · simulator`
-          : "Disconnected · waiting for robot core"}
-      </div>
     </main>
   );
 }

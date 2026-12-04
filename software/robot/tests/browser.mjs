@@ -51,6 +51,19 @@ const context = await browser.newContext({
 const page = await context.newPage();
 const face = await context.newPage();
 await face.setViewportSize({ width: 1024, height: 600 });
+await face.addInitScript(() => {
+  window.robotWakeRequests = 0;
+  Object.defineProperty(navigator, "wakeLock", {
+    configurable: true,
+    value: {
+      request: async (type) => {
+        if (type !== "screen") throw new Error("Expected screen wake lock");
+        window.robotWakeRequests++;
+        return { release: async () => {}, addEventListener: () => {} };
+      },
+    },
+  });
+});
 const errors = [];
 page.on("pageerror", (error) => errors.push(error.message));
 face.on("pageerror", (error) => errors.push(error.message));
@@ -78,7 +91,76 @@ try {
   await page.getByText("Core connected", { exact: true }).waitFor();
   await face.goto(`${base}/face`);
   await face.locator("canvas").waitFor();
+  await face.waitForFunction(() => window.robotWakeRequests > 0);
   const panel = face.locator("canvas");
+  assert.equal(await panel.getAttribute("data-presentation"), "physical");
+  assert.equal(await panel.getAttribute("data-rotation"), "0");
+  if (managed) assert.equal((await state()).settings.screenRotation, 0);
+  assert.equal(
+    await face.locator("main").innerText(),
+    "",
+    "Physical face contains no text labels",
+  );
+  assert.equal(
+    await face
+      .locator("a, button, input, select, textarea, [role=status]")
+      .count(),
+    0,
+    "Physical face contains no controls, links, or status markup",
+  );
+  assert.deepEqual(
+    await panel.evaluate((c) => {
+      const elements = [document.querySelector("main"), c.parentElement, c];
+      return elements.map((element) => {
+        const s = getComputedStyle(element);
+        return {
+          padding: s.padding,
+          margin: s.margin,
+          border: s.borderWidth,
+          radius: s.borderRadius,
+          shadow: s.boxShadow,
+          cursor: s.cursor,
+        };
+      });
+    }),
+    Array.from({ length: 3 }, () => ({
+      padding: "0px",
+      margin: "0px",
+      border: "0px",
+      radius: "0px",
+      shadow: "none",
+      cursor: "none",
+    })),
+    "Physical face has no bezel, spacing, shadow, or cursor at any wrapper level",
+  );
+  assert.deepEqual(
+    await panel.evaluate((c) => [c.width, c.height]),
+    [1024, 600],
+  );
+  assert.ok(
+    await face.evaluate(
+      () =>
+        document.documentElement.scrollWidth === innerWidth &&
+        document.documentElement.scrollHeight === innerHeight,
+    ),
+    "Physical face has no page overflow",
+  );
+  const preview = page.locator("canvas");
+  assert.equal(await preview.getAttribute("data-presentation"), "preview");
+  assert.equal(
+    await preview.evaluate((c) => getComputedStyle(c).borderRadius),
+    "12%",
+  );
+  assert.notEqual(
+    await preview.evaluate((c) => getComputedStyle(c).boxShadow),
+    "none",
+  );
+  assert.ok(
+    await preview.evaluate(
+      (c) => parseFloat(getComputedStyle(c.parentElement).paddingTop) > 0,
+    ),
+    "Control-app preview keeps its padded frame",
+  );
   assert.deepEqual(await panel.boundingBox(), {
     x: 0,
     y: 0,
@@ -124,7 +206,7 @@ try {
   await page.getByRole("button", { name: /Overview/ }).click();
   await command({ type: "move", pan: 0, tilt: 0 });
   console.log(
-    "PASS full-bleed 1024x600 face, configurable rotation, and no head transforms",
+    "PASS eyes-only full-bleed 1024x600 face, upright default, no head transforms, and retained phone preview",
   );
 
   assert.ok(

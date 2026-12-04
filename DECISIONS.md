@@ -52,6 +52,18 @@ Append only. Nothing moves to **Locked** without Jason saying so.
   Pairing method, session policy and HTTPS provisioning remain to be implemented
   and tested, as specified in PLAN.md; simulator LAN access stays unauthenticated.
 
+### Pi boot follow-up — 3 Dec 2026
+
+- Jason confirmed the simulator works on Pi 5 `robot` as user `scoutbot`.
+- Boot uses a system app service and a desktop-session kiosk user service, with
+  desktop autologin explicitly requested. Chromium uses --password-store=basic
+  in a dedicated robot profile. This does not authorize real capture.
+- Reuse compatible NodeSource Node 22; install the verified Node fallback if the
+  packaged runtime is too old. Service startup pins the selected executable.
+- The current React face has its own 512/384 MiB benchmark, with browser limits
+  separated from the Pi 5 core. Physical results and reboot checks are pending
+  Jason's Pi Connect run; cloud tests are not Zero performance evidence.
+
 ## Open questions
 
 1. Can the Zero 2 W drive the face at 1024×600 smoothly, and with what renderer?

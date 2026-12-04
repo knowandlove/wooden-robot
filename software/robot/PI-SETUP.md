@@ -1,5 +1,8 @@
 # Run the robot app on the Pi 5 tonight
 
+For the one-command boot installer and current React-face stress test, use
+[Boot setup](BOOT.md). The steps below describe the earlier manual launch.
+
 This uses the Pi described in **CONTRACT.md v1.2**: Raspberry Pi OS 64-bit
 Desktop, hostname `robot`, and the framed 7-inch screen. The Pi runs both the
 brain and the simulated head until the Zero arrives. Camera, microphone, servos,
@@ -124,7 +127,7 @@ Check the web app, then launch a dedicated kiosk browser:
 
 ```sh
 curl --fail --silent --show-error http://127.0.0.1:3000/api/state
-chromium --user-data-dir="$HOME/.local/share/wooden-robot/kiosk-profile" --no-first-run --no-default-browser-check --kiosk http://127.0.0.1:3000/face
+chromium --user-data-dir="$HOME/.local/share/wooden-robot/kiosk-profile" --no-first-run --no-default-browser-check --password-store=basic --kiosk http://127.0.0.1:3000/face
 ```
 
 The separate profile prevents Chromium from handing this URL to an existing
