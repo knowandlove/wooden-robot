@@ -8,6 +8,10 @@ import tempfile
 import threading
 import time
 import unittest
+from unittest.mock import patch
+from http.client import IncompleteRead
+from email.message import Message
+from benchmark import missing_workload
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from face import events, snapshot, geometry, StateFeed
 
@@ -21,6 +25,77 @@ def state(phase="idle", mood="companion", revision=1, rotation=0):
 
 
 class Tests(unittest.TestCase):
+    def test_truncated_http_reconnects(self):
+        feed = StateFeed("http://brain")
+
+        class Response:
+            headers = Message()
+            headers["Content-Type"] = "text/event-stream"
+
+            def __init__(self, lines):
+                self.lines = iter(lines)
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *args):
+                pass
+
+            def readline(self, limit):
+                item = next(self.lines)
+                if isinstance(item, Exception):
+                    raise item
+                return item
+
+        first = Response(
+            [
+                ("data: " + json.dumps(state("speaking", revision=99)) + "\n").encode(),
+                b"\n",
+                IncompleteRead(b"truncated"),
+            ]
+        )
+        second = Response(
+            [
+                ("data: " + json.dumps(state("thinking", revision=0)) + "\n").encode(),
+                b"\n",
+                b"data: {}\n",
+                b"\n",
+            ]
+        )
+
+        class Stop:
+            reconnect = False
+
+            def is_set(self):
+                return self.reconnect and feed.read()[0][0] == "thinking"
+
+            def wait(self, seconds):
+                self.reconnect = True
+                self_test.assertEqual(feed.read(), (("idle", "companion", 0), False))
+
+        self_test = self
+        feed.stop = Stop()
+        with patch("urllib.request.urlopen", side_effect=[first, second]) as request:
+            feed.run()
+            self.assertEqual(request.call_count, 2)
+            self.assertEqual(feed.read(), (("thinking", "companion", 0), True))
+
+    def test_benchmark_rejects_offline_or_missing_workload(self):
+        self.assertTrue(
+            missing_workload(
+                {
+                    "groups": {
+                        "idle/companion/offline": {"frames": 10000, "seconds": 255}
+                    }
+                }
+            )
+        )
+        required = missing_workload({})
+        good = {"groups": {key: {"frames": 60, "seconds": 1} for key in required}}
+        self.assertEqual(missing_workload(good), [])
+        del good["groups"]["speaking/music/connected"]
+        self.assertEqual(missing_workload(good), ["speaking/music/connected"])
+
     def test_sse_bounds_and_heartbeat(self):
         value = state()
         raw = b": heartbeat\n\ndata: " + json.dumps(value).encode() + b"\n\n"

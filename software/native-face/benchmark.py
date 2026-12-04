@@ -17,6 +17,23 @@ def run(*args, check=True):
     ).stdout.strip()
 
 
+def missing_workload(frames):
+    """Require actual connected rendering of every requested state/mood."""
+    required = {
+        f"{state}/{mood}/connected"
+        for mood in ("companion", "focus", "music")
+        for state in ("idle", "listening", "thinking", "speaking")
+    }
+    required.add("muted/music/connected")
+    groups = frames.get("groups", {})
+    return sorted(
+        key
+        for key in required
+        if groups.get(key, {}).get("frames", 0) < 2
+        or groups.get(key, {}).get("seconds", 0) <= 0
+    )
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--config", required=True)
@@ -236,6 +253,15 @@ def main():
         counts = dict(
             line.split() for line in report.get("memory.events", "").splitlines()
         )
+        report["missing_workload"] = ["frame report unavailable"]
+        try:
+            report["missing_workload"] = missing_workload(
+                json.loads((out / "frames.json").read_text())
+            )
+        except (OSError, ValueError, TypeError, AttributeError) as exc:
+            report["frame_report_error"] = str(exc)
+        if report["status"] == "completed" and report["missing_workload"]:
+            report["status"] = "incomplete_workload"
         report["clean_survival"] = (
             report["status"] == "completed"
             and counts.get("oom_kill") == "0"

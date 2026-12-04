@@ -5,6 +5,7 @@ import colorsys
 from collections import deque
 from functools import lru_cache
 import json
+from http.client import HTTPException
 import math
 import os
 from pathlib import Path
@@ -80,7 +81,7 @@ class StateFeed:
                         revision = current
                         with self.lock:
                             self.value, self.connected = parsed, True
-            except (OSError, ValueError, KeyError, TypeError):
+            except (OSError, HTTPException, ValueError, KeyError, TypeError):
                 pass
             with self.lock:
                 # Stop stale speaking/listening but retain mute, mood, rotation.
