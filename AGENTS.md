@@ -62,5 +62,6 @@ and has a design background.
 
 Section 8 question 1 of the contract: **can a Pi Zero 2 W drive the 1024×600
 face smoothly, and with what renderer?** That is the highest risk in the
-project. Measure it; do not guess. He has a Pi 5 and the screen on his desk
-today — the Zero is on order — so a comparison is possible now.
+project. Measure it; do not guess. The Pi 5 drives the screen today, and a
+Zero 2 WH is in hand that can drive it once the flat HDMI ribbon arrives. The
+Pi 5 stand-in run is an early signal; the run on the real Zero decides.

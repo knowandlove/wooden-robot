@@ -17,6 +17,8 @@ Append only. Nothing moves to **Locked** without Jason saying so.
   Rotation stays a config setting. (Corrects the earlier "rotated 180°" entry.)
 - Head pans ±90°. No slip ring.
 - Build order: face first, then dome middle layers, then the rest, then base.
+- Robot voice: the $2 enclosed 4 Ω 5 W speaker in the head. No room reserved in
+  the base for a bigger speaker; the salvaged Nest Audio is not used (3 Dec).
 
 ## Candidates
 

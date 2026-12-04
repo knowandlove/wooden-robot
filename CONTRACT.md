@@ -1,4 +1,4 @@
-# Wooden Robot — Hardware Contract v1.2
+# Wooden Robot — Hardware Contract v1.3
 **Owner: Claude (hardware). Software agents: read only.**
 
 This is the source of truth for hardware. Everything described here is already
@@ -8,6 +8,8 @@ If something here is wrong or blocks you, raise it in `REQUESTS.md` — do not
 quietly design around it. See `AGENTS.md` for how the repo is divided.
 
 ### Changelog
+- **v1.3** (4 Dec 2026) — a Pi Zero 2 WH is in hand. The face test on the real
+  Zero replaces the Pi 5 stand-in as the deciding measurement (§2).
 - **v1.2** (3 Dec 2026) — screen orientation corrected: as assembled, the
   picture is upright with no software rotation. Added the dev machine in §2.
 - **v1.1** (3 Dec 2026) — moved into the shared repo. Reporting now happens
@@ -55,8 +57,15 @@ The cost is a network hop between the two, and a very small computer driving a
 ### Dev machine (as of 3 Dec 2026)
 The Pi 5 is freshly imaged with Raspberry Pi OS 64-bit (desktop), hostname
 `robot`, SSH and Raspberry Pi Connect on, 4 GB RAM, 230 GB card. The 7" screen
-is connected to it in its wooden frame. The Zero has not arrived, so for now the
-Pi 5 is both the brain and the stand-in for the head.
+is connected to it in its wooden frame. The boot service is installed: the app
+and the full-screen face start on power-up.
+
+A **Pi Zero 2 WH** (header fitted) is also in hand, not set up yet. It needs its
+own microSD card, and it reaches the screen through the flat HDMI ribbon (on
+order), whose kit includes the Zero's mini-HDMI plug. Until that arrives, the
+Pi 5 stands in for the head. **Once the Zero can drive the screen, the face test
+on the real Zero is the deciding measurement; the Pi 5 cgroup run is only an
+early indicator.**
 
 ### The 512 MB problem — read this before you design anything
 
