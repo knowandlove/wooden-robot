@@ -168,3 +168,17 @@ Jason decided this in chat with Claude. Software should read this before plannin
   v1 closes instead of invoking another paid model. Choosing that backend remains
   open. The 30-second quiet timeout passes automated tests; this particular live
   session does not independently verify its physical quiet trigger.
+
+### Robot form — 4 Dec 2026 (hardware, Claude with Jason)
+
+- **Signed off by Jason:** the head is no longer a sphere. It is a "tiny television": the framed 7 inch screen is
+  the face, with nine spaced wood rings behind it tapering to a solid back cap, on four front-to-back rods.
+  Cut files exist (`hardware/cad/tvhead_fab.py`). The sphere dome (kit 3) is shelved.
+- **Signed off:** a short printed neck (62 mm wide, 30 mm tall, matte black) between body and head. It is the
+  future turning joint; the motor would sit in the head. The 6814 bearing no longer fits this design.
+- **Candidate, liked but no files yet:** the body is a drum of spaced wood rings that encases the Yoga and the
+  cartridge collar (about 154 mm wide, 84 mm tall), open at the back for ports. Blocked on photos of the Yoga's
+  vents, underside and edges.
+- Screen is still 1024x600, upright, driven from the Yoga. Nothing here changes the face software.
+- Software note: the Yoga's two microphones will sit behind wood rings once the body exists, and the speaker inside
+  a wood drum. Noise, echo and quiet-detection tuning should be repeated after the body is built.
