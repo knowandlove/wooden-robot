@@ -25,6 +25,22 @@ Append only. Nothing moves to **Locked** without Jason saying so.
 - PN532 on I2C (proposed) vs UART (more robust over the long run to the base).
 - Speech-to-text location: on the brain, or cloud.
 
+### Simulator product — 3 Dec 2026
+
+- Jason selected OpenAI as the first provider direction; STT, conversation and TTS
+  stay swappable, with a key-free simulator first. Exact models remain candidates.
+- First cartridges: Companion, Focus timer, Music demo (simulated playback).
+- Camera direction: recognize familiar people. Enrollment consent, local embedding
+  storage, retention/deletion and unknown-person behavior remain to be decided.
+  First slice uses synthetic identities only, never real biometric capture.
+- Home Assistant: plan a real integration when Jason's instance is available.
+  URL, credentials, allowed entities and confirmation rules remain open.
+- Implementation candidates: Next.js phone web app, separate TypeScript core,
+  HTTP commands + SSE snapshots, local atomic JSON configuration. No Supabase
+  or Vercel dependency for the first runnable local slice.
+- Simulator-only tilt range ±20°; real tilt requires calibration. LED brightness
+  capped at 20% pending power testing. Zero renderer benchmark remains parked.
+
 ## Open questions
 
 1. Can the Zero 2 W drive the face at 1024×600 smoothly, and with what renderer?

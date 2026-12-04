@@ -1,0 +1,33 @@
+{
+  "name": "wooden-robot",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "node scripts/run.mjs",
+    "build": "next build",
+    "start": "node scripts/run.mjs --production",
+    "core": "tsx core/server.ts",
+    "test": "tsx --test core/*.test.ts",
+    "typecheck": "tsc --noEmit",
+    "test:browser": "node tests/browser.mjs",
+    "format": "prettier --write app components core shared scripts tests"
+  },
+  "dependencies": {
+    "next": "^16.0.10",
+    "react": "^19.2.3",
+    "react-dom": "^19.2.3"
+  },
+  "devDependencies": {
+    "@types/node": "^24.10.0",
+    "@types/react": "^19.2.7",
+    "@types/react-dom": "^19.2.3",
+    "playwright": "^1.65.2",
+    "prettier": "^3.10.2",
+    "tsx": "^4.21.0",
+    "typescript": "^5.9.3"
+  },
+  "engines": {
+    "node": ">=22.13.0"
+  }
+}

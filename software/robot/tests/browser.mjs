@@ -1,0 +1,210 @@
+import assert from "node:assert/strict";
+import { chromium } from "playwright";
+import { spawn } from "node:child_process";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+const managed = !process.env.TEST_BASE_URL;
+const directory = managed
+  ? await mkdtemp(join(tmpdir(), "robot-browser-"))
+  : null;
+let service;
+async function startService() {
+  service = spawn(process.execPath, ["scripts/run.mjs", "--production"], {
+    env: {
+      ...process.env,
+      PORT: "3100",
+      CORE_PORT: "4200",
+      ROBOT_DATA_DIR: directory,
+    },
+    stdio: ["ignore", "pipe", "pipe"],
+  });
+  let output = "";
+  service.stdout.on("data", (c) => (output += c));
+  service.stderr.on("data", (c) => (output += c));
+  for (let i = 0; i < 100; i++) {
+    if (service.exitCode !== null) throw new Error(output);
+    try {
+      if ((await fetch("http://localhost:3100/api/state")).ok) return;
+    } catch {}
+    await new Promise((r) => setTimeout(r, 200));
+  }
+  throw new Error("App startup timed out: " + output);
+}
+async function stopService() {
+  if (!service || service.exitCode !== null) return;
+  const stopped = new Promise((resolve) => service.once("exit", resolve));
+  service.kill("SIGTERM");
+  await stopped;
+}
+const base = process.env.TEST_BASE_URL || "http://localhost:3100";
+const browser = await chromium.launch({
+  headless: true,
+  ...(process.env.CHROMIUM_PATH
+    ? { executablePath: process.env.CHROMIUM_PATH }
+    : {}),
+  args: process.env.CI ? ["--no-sandbox"] : [],
+});
+const context = await browser.newContext({
+  viewport: { width: 390, height: 844 },
+});
+const page = await context.newPage();
+const face = await context.newPage();
+const errors = [];
+page.on("pageerror", (error) => errors.push(error.message));
+face.on("pageerror", (error) => errors.push(error.message));
+async function command(body) {
+  const r = await context.request.post(`${base}/api/command`, { data: body });
+  assert.equal(r.status(), 200, await r.text());
+  return r.json();
+}
+async function state() {
+  return (await context.request.get(`${base}/api/state`)).json();
+}
+async function waitState(expected) {
+  await page.waitForFunction(
+    (s) => document.querySelector("canvas")?.dataset.state === s,
+    expected,
+  );
+}
+let added;
+try {
+  if (managed) await startService();
+  await command({ type: "mute", muted: false });
+  await command({ type: "hub", connected: true });
+  await command({ type: "eject" });
+  await page.goto(base);
+  await page.getByText("Core connected", { exact: true }).waitFor();
+  await face.goto(`${base}/face`);
+  await face.locator("canvas").waitFor();
+  assert.ok(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+    "No mobile horizontal overflow",
+  );
+  await page
+    .getByRole("button", { name: "Insert Companion cartridge", exact: true })
+    .click();
+  await page
+    .getByLabel("Simulated voice message")
+    .fill("Hello from the browser test");
+  await page
+    .getByRole("button", { name: "Send simulated voice", exact: true })
+    .click();
+  await waitState("listening");
+  await waitState("thinking");
+  await face.waitForFunction(
+    () => document.querySelector("canvas")?.dataset.state === "thinking",
+  );
+  await page.getByRole("button", { name: /Mute microphone/ }).click();
+  await waitState("muted");
+  await page.waitForTimeout(2500);
+  assert.equal((await state()).state, "muted");
+  await face.waitForFunction(
+    () => document.querySelector("canvas")?.dataset.state === "muted",
+  );
+  await page.getByRole("button", { name: /Unmute microphone/ }).click();
+  await command({ type: "utterance", text: "Complete this interaction" });
+  await waitState("speaking");
+  await waitState("idle");
+  console.log("PASS live multi-client states and mute cancellation");
+  await page
+    .getByRole("button", { name: "Insert Focus cartridge", exact: true })
+    .click();
+  await page.getByRole("button", { name: "Start focus", exact: true }).click();
+  await page
+    .getByRole("button", { name: "End session", exact: true })
+    .waitFor();
+  assert.ok((await state()).focusEndsAt);
+  await page.getByRole("button", { name: "End session", exact: true }).click();
+  await page
+    .getByRole("button", { name: "Insert Music demo cartridge", exact: true })
+    .click();
+  await page.getByRole("button", { name: "Play demo", exact: true }).click();
+  await waitState("speaking");
+  assert.equal((await state()).devices.speaker.playing, true);
+  await page.getByRole("button", { name: "Pause demo", exact: true }).click();
+  await waitState("idle");
+  console.log("PASS focus timer and simulated music speaker/face");
+
+  await page.getByRole("button", { name: /Cartridges/ }).click();
+  await page.getByRole("button", { name: /New cartridge/ }).click();
+  await page.getByLabel("Name", { exact: true }).fill("Browser test");
+  await page
+    .getByLabel("NFC tag ID", { exact: true })
+    .fill(`test-${Date.now()}`);
+  await page
+    .getByRole("button", { name: "Save cartridge", exact: true })
+    .click();
+  await page.getByText("Cartridge saved. Ready to insert.").waitFor();
+  added = (await state()).cartridges.find((c) => c.name === "Browser test").id;
+  await page
+    .getByRole("button", { name: "Insert Browser test cartridge", exact: true })
+    .click();
+  assert.equal((await state()).activeCartridge, added);
+  console.log("PASS create and insert cartridge via phone UI");
+
+  await page.getByRole("button", { name: /Head & camera/ }).click();
+  await page
+    .getByRole("button", { name: "Turn camera on", exact: true })
+    .click();
+  await page.getByLabel("Simulate a familiar person").selectOption("Jason");
+  assert.equal((await state()).devices.camera.identity, "Jason");
+  const svg = await context.request.get(`${base}/api/camera.svg`);
+  assert.ok((await svg.text()).includes("Jason"));
+  await page
+    .getByRole("button", { name: "Turn camera off", exact: true })
+    .click();
+  assert.equal((await state()).devices.camera.identity, null);
+  await page.getByLabel("Head pan").fill("35");
+  await page.getByRole("button", { name: "Move head", exact: true }).click();
+  assert.equal((await state()).devices.servos.pan, 35);
+  const invalid = await context.request.post(`${base}/api/command`, {
+    data: { type: "move", pan: 91, tilt: 0 },
+  });
+  assert.equal(invalid.status(), 400);
+  const cross = await context.request.post(`${base}/api/command`, {
+    headers: { Origin: "https://foreign.example" },
+    data: { type: "mute", muted: true },
+  });
+  assert.equal(cross.status(), 403);
+  console.log("PASS synthetic camera, servo bounds, cross-origin protection");
+  await page.getByRole("button", { name: /Overview/ }).click();
+  await page.screenshot({
+    path: process.env.TEST_SCREENSHOT || "/tmp/robot-phone.png",
+    fullPage: true,
+  });
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await page.screenshot({ path: "/tmp/robot-desktop.png", fullPage: true });
+  const pixel = await page
+    .locator("canvas")
+    .evaluate((c) => c.getContext("2d").getImageData(322, 300, 1, 1).data[0]);
+  assert.ok(pixel > 0);
+  assert.deepEqual(errors, []);
+  console.log("PASS phone/desktop rendering and no JavaScript errors");
+  if (managed) {
+    await command({ type: "mute", muted: true });
+    await waitState("muted");
+    await stopService();
+    await page.getByText("Reconnecting…", { exact: true }).waitFor();
+    await startService();
+    await page.getByText("Core connected", { exact: true }).waitFor();
+    await waitState("idle");
+    assert.ok((await state()).cartridges.some((c) => c.id === added));
+    console.log("PASS persisted cartridge and fresh state after core restart");
+  }
+} finally {
+  await Promise.allSettled([
+    added
+      ? context.request.delete(`${base}/api/cartridges/${added}`)
+      : Promise.resolve(),
+    command({ type: "move", pan: 0, tilt: 0 }),
+    command({ type: "eject" }),
+  ]);
+  await browser.close();
+  if (managed) {
+    await stopService();
+    await rm(directory, { recursive: true, force: true });
+  }
+}
