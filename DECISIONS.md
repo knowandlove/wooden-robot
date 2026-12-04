@@ -19,11 +19,21 @@ Append only. Nothing moves to **Locked** without Jason saying so.
 - Build order: face first, then dome middle layers, then the rest, then base.
 - Robot voice: the $2 enclosed 4 Ω 5 W speaker in the head. No room reserved in
   the base for a bigger speaker; the salvaged Nest Audio is not used (3 Dec).
+- Base signed off (4 Dec): 130 × 56 mm cylinder, printed in matte black, lightly
+  sanded and sealed. Clean-cut cartridge slot (no inset panel). No battery bay;
+  the robot is always plugged in.
+- Base inside (4 Dec): the turning motor sits straight under the centre and turns
+  the head directly, with no gears. A 6814 ball bearing carries the head. The cable
+  coils around the centre, so it never pulls. Cartridge reader in a tunnel under
+  the slot, 5V power board and motor board on the floor at the back, power socket
+  at the back. Every print is made without supports.
 
 ## Candidates
 
 - Face renderer on the Zero: Chromium kiosk vs native framebuffer/SDL. **Open —
   this is the project's highest technical risk.**
+- Base motor cradle and turntable coupling: shapes wait for the real motor, so the
+  shaft position and horn can be measured.
 - Smart home: Home Assistant vs staying on Google Home. Household decision.
 - PN532 on I2C (proposed) vs UART (more robust over the long run to the base).
 - Speech-to-text location: on the brain, or cloud.

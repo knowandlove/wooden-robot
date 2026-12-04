@@ -1,4 +1,4 @@
-# Wooden Robot — Hardware Contract v1.3
+# Wooden Robot — Hardware Contract v1.4
 **Owner: Claude (hardware). Software agents: read only.**
 
 This is the source of truth for hardware. Everything described here is already
@@ -8,6 +8,8 @@ If something here is wrong or blocks you, raise it in `REQUESTS.md` — do not
 quietly design around it. See `AGENTS.md` for how the repo is divided.
 
 ### Changelog
+- **v1.4** (4 Dec 2026) — base signed off. Records where each board lives and
+  what runs through the turning joint (§3). No battery: always plugged in.
 - **v1.3** (4 Dec 2026) — a Pi Zero 2 WH is in hand. The face test on the real
   Zero replaces the Pi 5 stand-in as the deciding measurement (§2).
 - **v1.2** (3 Dec 2026) — screen orientation corrected: as assembled, the
@@ -101,8 +103,20 @@ Everything below is ordered or owned. Do not assume other hardware exists.
 | SK6812 RGBW LED strip, warm white, ~30 LEDs | one data line through a 74AHCT125 level shifter | Glows through the louvres between the dome rings. |
 | Waveshare USB HUB HAT (B) | presses onto the USB pads under the Zero | Adds USB ports for the touchscreen and the mic array. |
 
+### Where things live (LOCKED, 4 Dec)
+- **Base (does not turn):** the PN532 reader in a tunnel right under the cartridge
+  slot; the Pololu 5V board and the bus servo adapter on the floor at the back; the
+  12V socket in the back wall; the pan servo straight under the centre, turning the
+  head directly with no gears.
+- **Turning joint:** one cable bundle coils around the centre post, so the head can
+  turn ±90° without strain. It carries 5V and ground up to the head, the UART pair
+  between the Zero and the servo adapter, the I2C pair between the Zero and the
+  reader, and the servo bus (12V, ground, data) up to the tilt servo. That is about
+  nine wires, and the I2C run is roughly 30 cm long.
+- **Head:** everything else in §3.
+
 ### Power (LOCKED)
-One 12 V 5 A barrel jack into the base → a Pololu D36V50F5 regulator makes
+One 12 V 5 A barrel jack into the back of the base (no battery; the robot is always plugged in) → a Pololu D36V50F5 regulator makes
 5 V at 5.5 A for the Zero, screen, mic and LEDs. The servos run on the 12 V rail
 directly through the bus adapter. **Total 5 V budget is about 5.5 A and the LED
 strip can eat a lot of it** — 30 RGBW LEDs at full white is roughly 1.8 A.
