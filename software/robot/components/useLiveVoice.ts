@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { RobotState } from "../shared/types";
+import type { CaptureState, VoiceLevels } from "../shared/voice-state";
 
 interface VoiceStatus {
   configured: boolean;
@@ -21,10 +22,19 @@ interface RunningVoice {
   cancelled: boolean;
   cleaned: boolean;
   ready: boolean;
+  clientId: string;
+  sequence: number;
+  captureState: "requesting" | "live" | "off";
+  captureReleased: boolean;
+  captureTimer?: ReturnType<typeof setInterval>;
+  levelSample?: ReturnType<typeof setInterval>;
+  inputLevel: number;
+  outputLevel: number;
   id?: string;
   peer?: RTCPeerConnection;
   channel?: RTCDataChannel;
   microphone?: MediaStream;
+  microphonePending: boolean;
   audio?: AudioContext;
   playback?: HTMLAudioElement;
   gain?: GainNode;
@@ -66,6 +76,7 @@ async function request(path: string, body?: unknown) {
       body === undefined ? undefined : { "Content-Type": "application/json" },
     body: body === undefined ? undefined : JSON.stringify(body),
     cache: "no-store",
+    keepalive: path === "capture",
     signal: AbortSignal.timeout(path === "session" ? 25000 : 7000),
   });
   const value = await response.json();
@@ -79,6 +90,16 @@ async function request(path: string, body?: unknown) {
 }
 async function closeServer(id: string) {
   await request("stop", { id });
+}
+function reportCapture(run: RunningVoice) {
+  return request("capture", {
+    clientId: run.clientId,
+    sequence: ++run.sequence,
+    state: run.captureState,
+    ready: run.ready && run.captureState === "live",
+    inputLevel: Math.min(1, run.inputLevel * 5),
+    outputLevel: Math.min(1, run.outputLevel * 5),
+  });
 }
 
 async function audioDiagnostics(run: RunningVoice) {
@@ -140,43 +161,74 @@ export function useLiveVoice({
   const [phase, setPhase] = useState<Phase>("idle");
   const [state, setState] = useState<RobotState>("idle");
   const [message, setMessage] = useState<string | null>(null);
+  const [capture, setCapture] = useState<CaptureState>("off");
+  const levels = useRef<VoiceLevels>({ inputLevel: 0, outputLevel: 0 });
   const running = useRef<RunningVoice | null>(null);
   const mounted = useRef(true);
   const options = useRef({ enabled, muted, volume, status });
   options.current = { enabled, muted, volume, status };
 
-  const release = useCallback((run: RunningVoice) => {
-    if (run.cleaned) return;
-    run.cleaned = true;
-    run.cancelled = true;
-    clearInterval(run.sample);
-    clearTimeout(run.setupTimeout);
-    clearTimeout(run.deadlineTimeout);
+  const stopMicrophone = useCallback((run: RunningVoice) => {
     run.microphone?.getTracks().forEach((track) => track.stop());
-    run.playback?.pause();
-    if (run.playback) run.playback.srcObject = null;
-    run.nodes.forEach((node) => {
-      try {
-        node.disconnect();
-      } catch {}
-    });
-    run.channel?.close();
-    run.peer?.close();
-    void run.audio?.close().catch(() => {});
+    clearInterval(run.levelSample);
+    run.inputLevel = 0;
+    run.outputLevel = 0;
     if (running.current === run) {
-      running.current = null;
-      if (mounted.current) {
-        setPhase("idle");
-        setState("idle");
-      }
+      levels.current = { inputLevel: 0, outputLevel: 0 };
+      if (mounted.current)
+        setCapture(run.microphonePending ? "requesting" : "off");
+    }
+    // getUserMedia cannot be canceled. A late grant may still open tracks, so
+    // retain the pending claim until that promise settles and its tracks stop.
+    if (run.microphonePending) return;
+    clearInterval(run.captureTimer);
+    if (!run.captureReleased) {
+      run.captureReleased = true;
+      run.captureState = "off";
+      void reportCapture(run).catch(() => {});
     }
   }, []);
+
+  const release = useCallback(
+    (run: RunningVoice) => {
+      const settledPermission = run.cleaned && !run.microphonePending;
+      if (!run.cleaned) {
+        run.cleaned = true;
+        run.cancelled = true;
+        clearInterval(run.sample);
+        clearTimeout(run.setupTimeout);
+        clearTimeout(run.deadlineTimeout);
+        stopMicrophone(run);
+        run.playback?.pause();
+        if (run.playback) run.playback.srcObject = null;
+        run.nodes.forEach((node) => {
+          try {
+            node.disconnect();
+          } catch {}
+        });
+        run.channel?.close();
+        run.peer?.close();
+        void run.audio?.close().catch(() => {});
+      }
+      if (run.microphonePending) return;
+      if (running.current === run) {
+        running.current = null;
+        if (mounted.current) {
+          setPhase("idle");
+          setState("idle");
+          if (settledPermission)
+            setMessage("Microphone request ended. Tap to talk again.");
+        }
+      }
+    },
+    [stopMicrophone],
+  );
 
   const finish = useCallback(
     (run: RunningVoice, reason: string | null = null) => {
       if (run.closing) return run.closing;
       run.cancelled = true;
-      run.microphone?.getTracks().forEach((track) => track.stop());
+      stopMicrophone(run);
       run.playback?.pause();
       if (run.gain) run.gain.gain.value = 0;
       clearInterval(run.sample);
@@ -184,7 +236,11 @@ export function useLiveVoice({
       clearTimeout(run.deadlineTimeout);
       if (mounted.current && running.current === run) {
         setPhase("closing");
-        setMessage(reason);
+        setMessage(
+          run.microphonePending
+            ? "Microphone permission is still pending. Dismiss the browser permission prompt to finish stopping."
+            : reason,
+        );
       }
       if (run.channel?.readyState === "open") {
         try {
@@ -205,7 +261,7 @@ export function useLiveVoice({
       })();
       return run.closing;
     },
-    [release],
+    [release, stopMicrophone],
   );
 
   const stop = useCallback(() => {
@@ -319,6 +375,13 @@ export function useLiveVoice({
       cancelled: false,
       cleaned: false,
       ready: false,
+      clientId: crypto.randomUUID(),
+      sequence: 0,
+      captureState: "requesting",
+      captureReleased: false,
+      microphonePending: false,
+      inputLevel: 0,
+      outputLevel: 0,
       nodes: [],
       lastActivity: Date.now(),
       lastInput: 0,
@@ -337,7 +400,8 @@ export function useLiveVoice({
     };
     running.current = run;
     setPhase("connecting");
-    setState("listening");
+    setState("idle");
+    setCapture("requesting");
     setMessage(
       "Connecting to AI voice. Microphone audio goes to OpenAI. Tap to cancel.",
     );
@@ -354,35 +418,80 @@ export function useLiveVoice({
       if (run.cancelled) return;
       if (audio.state !== "running")
         throw new Error("Speaker playback is unavailable. Tap to retry.");
-      const microphone = await navigator.mediaDevices.getUserMedia({
-        audio: {
-          echoCancellation: true,
-          noiseSuppression: true,
-          autoGainControl: true,
-        },
-      });
+      await reportCapture(run);
+      if (run.cancelled) return;
+      let capturePending = false;
+      run.captureTimer = setInterval(() => {
+        if ((run.cancelled && !run.microphonePending) || capturePending) return;
+        capturePending = true;
+        void reportCapture(run)
+          .catch(() => {
+            if (!run.cancelled)
+              void finish(
+                run,
+                "Microphone status connection lost. Conversation ended.",
+              );
+          })
+          .finally(() => {
+            capturePending = false;
+          });
+      }, 1000);
+      run.microphonePending = true;
+      let microphone: MediaStream;
+      try {
+        microphone = await navigator.mediaDevices.getUserMedia({
+          audio: {
+            echoCancellation: true,
+            noiseSuppression: true,
+            autoGainControl: true,
+          },
+        });
+      } finally {
+        run.microphonePending = false;
+      }
       if (run.cancelled) {
         microphone.getTracks().forEach((track) => track.stop());
+        stopMicrophone(run);
+        release(run);
         return;
       }
       run.microphone = microphone;
-      const inputSource = audio.createMediaStreamSource(microphone);
-      const inputMeter = audio.createAnalyser();
-      inputMeter.fftSize = 512;
-      inputSource.connect(inputMeter);
-      run.nodes.push(inputSource, inputMeter);
-      run.inputMeter = inputMeter;
-      const peer = new RTCPeerConnection();
-      run.peer = peer;
-      microphone
-        .getAudioTracks()
-        .forEach((track) => peer.addTrack(track, microphone));
+      if (
+        !microphone
+          .getAudioTracks()
+          .some((track) => track.readyState === "live")
+      )
+        throw new Error("Microphone is unavailable. Tap to retry.");
       microphone.getAudioTracks().forEach((track) =>
         track.addEventListener("ended", () => {
           if (!run.cancelled)
             void finish(run, "Microphone disconnected. Tap to retry.");
         }),
       );
+      run.captureState = "live";
+      setCapture("live");
+      await reportCapture(run);
+      if (run.cancelled) return;
+      const inputSource = audio.createMediaStreamSource(microphone);
+      const inputMeter = audio.createAnalyser();
+      inputMeter.fftSize = 512;
+      inputSource.connect(inputMeter);
+      run.nodes.push(inputSource, inputMeter);
+      run.inputMeter = inputMeter;
+      run.levelSample = setInterval(() => {
+        if (run.cancelled) return;
+        run.inputLevel = audioLevel(run.inputMeter);
+        run.outputLevel = audioLevel(run.outputMeter);
+        levels.current = {
+          inputLevel: Math.min(1, run.inputLevel * 5),
+          outputLevel: Math.min(1, run.outputLevel * 5),
+        };
+      }, 50);
+      const peer = new RTCPeerConnection();
+      run.peer = peer;
+      microphone
+        .getAudioTracks()
+        .forEach((track) => peer.addTrack(track, microphone));
       peer.addEventListener("track", (event) => {
         if (run.cancelled) return;
         if (run.outputMeter) return;
@@ -440,6 +549,7 @@ export function useLiveVoice({
           clearTimeout(run.setupTimeout);
           if (mounted.current) {
             setPhase("active");
+            setState("listening");
             setMessage(null);
           }
         } else if (event.type === "session.paused") {
@@ -483,7 +593,7 @@ export function useLiveVoice({
       // explicitly stop its server session before forgetting the returned ID.
       const result = await request("session", {
         sdp,
-        clientId: crypto.randomUUID(),
+        clientId: run.clientId,
       });
       if (typeof result.id !== "string")
         throw new Error("Invalid voice session response.");
@@ -520,8 +630,8 @@ export function useLiveVoice({
           void finish(run, "Audio playback stopped. Tap to retry.");
           return;
         }
-        const inputActive = audioLevel(run.inputMeter) > 0.015;
-        const outputActive = audioLevel(run.outputMeter) > 0.008;
+        const inputActive = run.inputLevel > 0.015;
+        const outputActive = run.outputLevel > 0.008;
         run.inputSinceHeartbeat ||= inputActive;
         run.outputSinceHeartbeat ||= outputActive;
         if (inputActive) run.lastInput = now;
@@ -529,13 +639,9 @@ export function useLiveVoice({
         if (inputActive || outputActive) run.lastActivity = now;
         if (run.ready && mounted.current) {
           setState(
-            outputActive
+            outputActive || now - run.lastOutput < 180
               ? "speaking"
-              : inputActive
-                ? "listening"
-                : run.lastInput > run.lastOutput && now - run.lastInput < 10000
-                  ? "thinking"
-                  : "listening",
+              : "listening",
           );
         }
         if (run.ready && now - run.lastActivity >= run.idleSeconds * 1000) {
@@ -578,7 +684,10 @@ export function useLiveVoice({
         }
       }, 100);
     } catch (error) {
-      if (!run.cancelled) {
+      if (run.cancelled) {
+        stopMicrophone(run);
+        release(run);
+      } else {
         const permission =
           error instanceof DOMException && error.name === "NotAllowedError";
         void finish(
@@ -591,7 +700,7 @@ export function useLiveVoice({
         );
       }
     }
-  }, [finish, stop]);
+  }, [finish, stop, stopMicrophone, release]);
 
   return {
     status,
@@ -600,6 +709,8 @@ export function useLiveVoice({
     state,
     active: phase !== "idle",
     message,
+    capture,
+    levels,
     toggle,
     stop,
   };

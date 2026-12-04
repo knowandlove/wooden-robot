@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, type RefObject } from "react";
 import type { Mode, RobotState } from "../shared/types";
+import type { VoiceLevels } from "../shared/voice-state";
 
 export interface FaceProps {
   state: RobotState;
@@ -11,6 +12,8 @@ export interface FaceProps {
   /** Physical screen mode: fill its container without a simulated bezel or head pose. */
   fullBleed?: boolean;
   rotation?: 0 | 180;
+  voiceLevels?: RefObject<VoiceLevels>;
+  connecting?: boolean;
 }
 
 /** Presentation only: the core owns state; touching the face never changes it. */
@@ -21,16 +24,18 @@ export default function Face({
   tilt = 0,
   fullBleed = false,
   rotation = 0,
+  voiceLevels,
+  connecting = false,
 }: FaceProps) {
   const canvas = useRef<HTMLCanvasElement>(null);
-  const current = useRef({ state, mood });
+  const current = useRef({ state, mood, voiceLevels, connecting });
   const refresh = useRef<(() => void) | null>(null);
   const pointer = useRef({ x: 0, y: 0, at: -Infinity });
 
   useEffect(() => {
-    current.current = { state, mood };
+    current.current = { state, mood, voiceLevels, connecting };
     refresh.current?.();
-  }, [state, mood]);
+  }, [state, mood, voiceLevels, connecting]);
 
   useEffect(() => {
     const surface = canvas.current;
@@ -41,14 +46,37 @@ export default function Face({
     let previous = 0;
     let gazeX = 0;
     let gazeY = 0;
+    let inputEnvelope = 0;
+    let outputEnvelope = 0;
 
     function paint(now: number) {
       if (!context) return;
       const reduced = media.matches;
-      const { state: phase, mood: mode } = current.current;
+      const {
+        state: phase,
+        mood: mode,
+        voiceLevels: levels,
+        connecting: waiting,
+      } = current.current;
       const t = reduced ? 0 : now / 1000;
       const delta = previous ? Math.min(0.1, (now - previous) / 1000) : 1 / 60;
       previous = now;
+      const input = Math.max(0, Math.min(1, levels?.current.inputLevel ?? 0));
+      const output = Math.max(
+        0,
+        Math.min(
+          1,
+          levels?.current.outputLevel ?? (phase === "speaking" ? 0.4 : 0),
+        ),
+      );
+      inputEnvelope +=
+        (input - inputEnvelope) *
+        (1 - Math.exp(-delta / (input > inputEnvelope ? 0.06 : 0.2)));
+      outputEnvelope +=
+        (output - outputEnvelope) *
+        (1 - Math.exp(-delta / (output > outputEnvelope ? 0.045 : 0.16)));
+      const hearing = reduced ? 0 : inputEnvelope;
+      const talking = reduced ? 0 : outputEnvelope;
       const pointing = now - pointer.current.at < 3000;
       const targetX = reduced
         ? 0
@@ -106,26 +134,53 @@ export default function Face({
           x.lineTo(cx + 34, cy);
           x.stroke();
         } else if (phase === "listening") {
-          x.lineWidth = 12;
-          x.ellipse(
-            cx,
-            cy,
+          const width = 76 + hearing * 14;
+          const height = Math.max(8, (118 + hearing * 18) * (1 - blink));
+          x.roundRect(
+            cx - width / 2,
+            cy - height / 2 - hearing * 5,
+            width,
+            height,
             36,
-            Math.max(8, 58 * (1 - blink)),
-            0,
-            0,
-            Math.PI * 2,
           );
-          x.stroke();
+          x.fill();
+          // A small glint reads as attentive without implying a direction sensor.
+          x.shadowBlur = 0;
+          x.fillStyle = "#000000";
+          x.globalAlpha = 0.28;
+          x.beginPath();
+          x.arc(cx + 12, cy - 27, 7, 0, Math.PI * 2);
+          x.fill();
+          x.globalAlpha = 1;
+          x.fillStyle = eye;
+          x.shadowBlur = 30;
         } else if (phase === "speaking") {
-          x.lineWidth = 19;
-          const bounce = reduced ? 0 : Math.sin(t * 8) * 7;
-          x.arc(cx, cy + 22 + bounce, 49, Math.PI * 1.12, Math.PI * 1.88);
-          x.stroke();
+          const height = Math.max(8, (48 - talking * 16) * (1 - blink));
+          x.roundRect(
+            cx - 43 - talking * 4,
+            cy - height / 2 - talking * (side === -1 ? 10 : 6),
+            86 + talking * 8,
+            height,
+            24,
+          );
+          x.fill();
+          if (hearing > 0.08) {
+            x.globalAlpha = 0.3 + hearing * 0.5;
+            x.beginPath();
+            x.arc(cx + side * 67, cy + 44, 4 + hearing * 6, 0, Math.PI * 2);
+            x.fill();
+            x.globalAlpha = 1;
+          }
         } else {
           const h = Math.max(
             8,
-            (mode === "focus" ? 70 : phase === "thinking" ? 78 : 104) *
+            (waiting
+              ? 82
+              : mode === "focus"
+                ? 70
+                : phase === "thinking"
+                  ? 78
+                  : 104) *
               (1 - blink),
           );
           x.roundRect(cx - 32, cy - h / 2, 64, h, Math.min(32, h / 2));
@@ -145,15 +200,16 @@ export default function Face({
         }
       }
       if (phase === "listening" || phase === "speaking") {
-        x.globalAlpha = 0.45;
-        x.lineWidth = 5;
+        x.globalAlpha = phase === "speaking" ? 0.75 : 0.4;
+        x.lineWidth = 7;
         for (let i = -2; i <= 2; i++) {
-          const height =
-            phase === "listening"
-              ? 6
-              : reduced
-                ? 10
-                : 5 + (Math.sin(t * 10 + i) + 1) * 7;
+          const height = reduced
+            ? phase === "speaking"
+              ? 12
+              : 4
+            : 3 +
+              (phase === "speaking" ? talking * 38 : hearing * 22) *
+                (1 - Math.abs(i) * 0.18);
           x.beginPath();
           x.moveTo(512 + i * 13, 415 - height);
           x.lineTo(512 + i * 13, 415 + height);

@@ -8,6 +8,59 @@
   --green: #677a50;
   --wood: #ba8555;
 }
+.microphone-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  padding: 9px 14px;
+  border: 2px solid currentColor;
+  border-radius: 999px;
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  line-height: 1.2;
+  color: #8a8a8a;
+  background: #000000;
+}
+.microphone-status-live {
+  color: #ffe9c9;
+  border-color: #ffb45a;
+}
+.microphone-status-requesting,
+.microphone-status-unknown {
+  color: #ffcf80;
+}
+.microphone-live-dot {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: #ffb45a;
+}
+.voice-monitor {
+  margin-bottom: 20px;
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--card);
+}
+.voice-monitor p {
+  margin-top: 10px;
+}
+.capture-recovery {
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+}
+.capture-recovery label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 14px 0;
+}
+.capture-recovery input[type="checkbox"] {
+  width: 20px;
+  height: 20px;
+  flex-shrink: 0;
+}
 * {
   box-sizing: border-box;
 }
@@ -957,7 +1010,7 @@ input[type="range"] {
   cursor: none;
   touch-action: none;
 }
-.fullscreen-face > div:first-child {
+.fullscreen-face > div:first-child:not(.face-microphone) {
   width: 100%;
   height: 100%;
 }

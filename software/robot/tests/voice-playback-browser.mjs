@@ -174,7 +174,16 @@ try {
   const page = await context.newPage();
   const failures = [],
     heartbeats = [],
-    stops = [];
+    stops = [],
+    captures = [];
+  let capture = {
+    enabled: true,
+    capture: "off",
+    ready: false,
+    inputLevel: 0,
+    outputLevel: 0,
+    updatedAt: Date.now(),
+  };
   let creates = 0;
   page.on("pageerror", (error) => failures.push(error.message));
   const status = {
@@ -203,6 +212,21 @@ try {
         break;
       case "/api/voice/status":
         result = status;
+        break;
+      case "/api/voice/capture":
+        if (route.request().method() === "POST") {
+          const report = route.request().postDataJSON();
+          captures.push(report);
+          capture = {
+            enabled: true,
+            capture: report.state,
+            ready: report.ready,
+            inputLevel: report.inputLevel,
+            outputLevel: report.outputLevel,
+            updatedAt: Date.now(),
+          };
+        }
+        result = capture;
         break;
       case "/api/voice/session": {
         creates++;
@@ -253,6 +277,11 @@ try {
   await page.waitForFunction(
     () => document.querySelector("canvas")?.dataset.state === "speaking",
   );
+  await page.locator('[data-capture="live"]').waitFor();
+  assert.match(
+    await page.locator('[data-capture="live"]').innerText(),
+    /MIC LIVE/,
+  );
   for (let i = 0; i < 40 && !heartbeats.some((beat) => beat.outputActive); i++)
     await page.waitForTimeout(100);
   assert.ok(
@@ -275,6 +304,7 @@ try {
     .getByRole("button", { name: "End voice conversation", exact: true })
     .click();
   await startButton.waitFor();
+  await page.locator('[data-capture="off"]').waitFor();
   await page.waitForFunction(() => {
     const test = window.syntheticVoice;
     return (
@@ -285,6 +315,14 @@ try {
   });
   assert.equal(creates, 1);
   assert.ok(stops.some((stop) => stop.id === "synthetic-session"));
+  assert.ok(captures.some((report) => report.state === "live"));
+  for (
+    let i = 0;
+    i < 40 && !captures.some((report) => report.state === "off");
+    i++
+  )
+    await page.waitForTimeout(50);
+  assert.ok(captures.some((report) => report.state === "off"));
   assert.deepEqual(failures, []);
   await page.evaluate(() => window.stopSyntheticAudio());
   console.log(
