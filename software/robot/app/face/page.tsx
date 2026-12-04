@@ -1,9 +1,25 @@
 "use client";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import Face from "../../components/Face";
 import { useRobot } from "../../components/useRobot";
+import { useLiveVoice } from "../../components/useLiveVoice";
+import { useLocalAccess } from "../../components/useLocalAccess";
+import "./voice.css";
 export default function FacePage() {
-  const { robot } = useRobot();
+  const { robot, connected } = useRobot();
+  const access = useLocalAccess();
+  const voice = useLiveVoice({
+    enabled:
+      access.ready && access.authenticated && connected && robot !== null,
+    muted: robot?.devices.mic.muted ?? true,
+    volume: robot?.settings.volume ?? 0.5,
+  });
+  const [showHint, setShowHint] = useState(true);
+  useEffect(() => {
+    if (!voice.configured) return;
+    const timer = setTimeout(() => setShowHint(false), 12000);
+    return () => clearTimeout(timer);
+  }, [voice.configured]);
   useEffect(() => {
     let stopped = false;
     let pending = false;
@@ -41,14 +57,55 @@ export default function FacePage() {
       void lock?.release();
     };
   }, []);
+  const face = (
+    <Face
+      state={voice.active ? voice.state : (robot?.state ?? "idle")}
+      mood={robot?.devices.screen.mood ?? "companion"}
+      fullBleed
+      rotation={robot?.devices.screen.rotation === 180 ? 180 : 0}
+    />
+  );
+  const notice =
+    access.ready && access.required && !access.authenticated
+      ? access.error ||
+        "Open the face with the local hub launcher to enable voice."
+      : (voice.status?.uncertain ? voice.status.message : null) ||
+        voice.message ||
+        (voice.configured && showHint && !voice.active
+          ? "Tap to talk to AI. Your microphone audio goes to OpenAI. Tap again to end."
+          : null);
   return (
-    <main className="fullscreen-face">
-      <Face
-        state={robot?.state ?? "idle"}
-        mood={robot?.devices.screen.mood ?? "companion"}
-        fullBleed
-        rotation={robot?.devices.screen.rotation === 180 ? 180 : 0}
-      />
+    <main className="fullscreen-face" data-voice-phase={voice.phase}>
+      {voice.configured ? (
+        <button
+          className="face-voice-target"
+          type="button"
+          aria-label={
+            voice.active ? "End voice conversation" : "Start voice conversation"
+          }
+          aria-describedby="face-voice-description"
+          aria-pressed={voice.active}
+          onClick={() => {
+            setShowHint(false);
+            void voice.toggle();
+          }}
+        >
+          {face}
+        </button>
+      ) : (
+        face
+      )}
+      {voice.configured && (
+        <span id="face-voice-description" className="face-voice-description">
+          Talk to an AI voice. Starting sends microphone audio to OpenAI. Tap
+          again to end. Conversations end after a quiet pause.
+        </span>
+      )}
+      {notice && (
+        <p className="face-voice-message" role="status">
+          {notice}
+        </p>
+      )}
     </main>
   );
 }

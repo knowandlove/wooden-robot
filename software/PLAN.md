@@ -3,8 +3,9 @@
 ## Goal and first runnable slice
 
 Build a local-first robot app that works on a laptop with no hardware, cloud
-account, API key, or database service. The Pi 5 will eventually run the core;
-the Zero will own head devices as specified in CONTRACT.md v1.2. The Pi 5
+account, API key, or database service. The Yoga Mini is now the hub, following
+the Hub and aux bots decision in DECISIONS.md; the original Pi plan below is
+historical. The Pi 5
 currently also stands in for the head: Raspberry Pi OS 64-bit Desktop, hostname
 `robot`, with the framed 7-inch display attached. The benchmark is active again
 as a separate workstream; no renderer decision for the physical Zero is implied.
@@ -33,8 +34,8 @@ These implementation items stay under Candidates; existing Locked items are unto
   hardware adapters, cartridge definitions and persistence. It does not live in
   a Next.js request handler. JSON HTTP commands and server-sent events carry full
   snapshots, including on reconnect; multiple clients share the same core.
-- The Next.js server proxies `/api/*` to the loopback core. Browser secrets are
-  prohibited. Environment variables are the only place for credentials.
+- The Next.js server proxies `/api/*` to the loopback core. Provider credentials
+  remain server-only, loaded from the hub's private environment file for voice.
 - No Supabase dependency for local development. Local JSON writes use atomic
   replacement in an ignored data directory. Corrupt data must fail clearly,
   never silently overwrite user configuration.
@@ -45,7 +46,8 @@ These implementation items stay under Candidates; existing Locked items are unto
   Add to Home Screen. Native iOS is not needed for this slice. Reliable background
   audio and deeper OS integration could justify native later. A LAN HTTP page is
   sufficient for the simulator; device mic permissions/service workers require
-  a secure context, so live browser voice is a later HTTPS integration.
+  a secure context. The Windows face uses localhost's secure context; live phone
+  voice still needs a separate authenticated HTTPS integration.
 
 ## Hardware boundary
 
@@ -82,10 +84,11 @@ the physical head to receive a cartridge. Fake camera images must be clearly lab
    expired/revoked, cross-origin and cross-session access, including open SSE and
    camera streams after revocation. Real camera/microphone drivers and face
    enrollment must remain disabled until this gate is implemented and tested.
-4. **Voice provider integration after the gate:** swappable STT, language-model
-   and TTS adapters; OpenAI credentials only in server environment variables;
-   timeouts and cancellation; explicit capture consent, HTTPS phone microphone,
-   audible playback, provider-error recovery. No always-on recording by default.
+4. **Voice provider integration after the gate:** GPT-Live over WebRTC on the
+   paired local Windows face; server-created sessions and server-only API key.
+   Explicit tap/consent, short quiet timeout, persistent daily minutes cap,
+   audible playback and conservative provider-error recovery. No always-on
+   recording. Phone/aux-bot voice needs authenticated HTTPS and its own tests.
 5. **Head connection:** authenticated protocol, heartbeat/reconnect and safe
    failure; real device drivers, calibrated tilt limits, configurable screen/touch
    rotation defaulting to 0°, on-device checks. Apply the access gate before any
@@ -147,3 +150,33 @@ outside. It pauses/restores only the managed kiosk. It cannot prove Zero hardwar
 performance. Jason will run it through Pi Connect because this cloud environment
 has no route to robot.local. See robot/BOOT.md for the command and reports.
 The real camera/microphone pairing and authentication gate above remains in force.
+
+## Windows GPT-Live v1 — 4 Dec 2026
+
+Jason requested `gpt-live-1.1` with `POST /v1/live/sessions`. The Windows launcher
+enables loopback-only voice with local pairing, HttpOnly signed browser cookies,
+origin checks, and authorization on control/state/SSE APIs. The core also requires
+an internal token. Revocation closes open streams; web restart invalidates cookies.
+The simulator's optional LAN mode cannot create voice sessions. Camera capture,
+real hardware drivers and face enrollment remain disabled.
+
+A face tap requests microphone permission and starts WebRTC; a second tap stops
+it. Microphone and decoded speaker activity animate listening/thinking/speaking.
+Thirty quiet seconds close the session, rather than leaving billable standby.
+The server also enforces a 15-second heartbeat watchdog and a five-minute session
+reservation, starting closure ten seconds before its deadline. No automatic voice
+reconnect or provider-create retry. Unsupported backend delegation ends the session;
+choosing a separate reasoning model and its costs remains open.
+
+`%LOCALAPPDATA%\WoodenRobot\voice.env` contains the private key and adjustable
+`ROBOT_VOICE_DAILY_MINUTES` (default 20). All connection time counts, including
+the provider's 15-second initialization minimum. The local ledger survives restart;
+uncertain creation/closure blocks further starts until reconciled. This is a
+conservative application minutes guard, not a guaranteed provider dollar ceiling.
+Audio/transcripts are not saved locally; audio is sent to OpenAI during a session.
+
+Acceptance: mocked provider, access-control and browser tests must pass before
+deployment. A physical tap, microphone permission, audible reply and confirmed
+quiet closure still require a live check on the Yoga with Jason's locally supplied
+key. See [Windows voice setup](robot/WINDOWS.md). Existing login startup launches
+the app idle; it must never create a paid session by itself.
