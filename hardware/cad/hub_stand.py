@@ -27,6 +27,7 @@ NECK_VIS = 30.0                          # neck showing above the collar, measur
 WALL = 2.0                               # least plastic between the groove and the cable hole
 NOTCH = dict(u=12.0, v0=2.5, back=5.5)   # centre of the back wall opened into the cable hole: the frame's bottom screw
                                          # head (0,-62 -> 8.5 mm up the back) sits here, and cables drop straight in
+POD_G = 0; POD_LAYERS = 0
 def setup(lean):
     """Where the screen sits for a given lean. Z_O: the screen's bottom-front edge, ahead of the neck axis, as far back as
     the cable hole allows. Y_O: its height, so the neck top sits NECK_VIS above the collar on the neck's axis."""
@@ -98,6 +99,68 @@ def clip():
             body = body + (st + pin).translate([0, 0, wp2])
     return body
 
+FC = dict(w=79.0, h=48.0, d=58.0, r=6.0, lens_u=-7.5, ring_d=34.0, glass_d=21.0, front=4.0, kg=0.096 + 0.045,
+          led=(-33.0, 0.0))                # lens and light positions are estimates from photos [MEASURE]
+# Elgato Facecam (original): W 79 x H 48 x D 58 mm, 96 g without mount (Elgato spec). Its monitor clip is drawn roughly.
+def facecam():
+    top = FH + 0.2; pl = 4.0; cy = top + pl + FC['h']/2
+    plate = lbox(-24, 24, top, top + pl, -FT - 9, FC['front'] - 6)
+    lip = lbox(-24, 24, top - 11, top, 0.2, 3.4)
+    leg = lbox(-21, 21, top - 44, top, -FT - 6.6, -FT - 3.4)          # rear flap, clear of the top frame screw head
+    body = M.extrude(rrect(FC['w'], FC['h'], FC['r']), FC['d']).translate([0, cy, FC['front'] - FC['d']])
+    ring = M.cylinder(3.0, FC['ring_d']/2, FC['ring_d']/2, 64).translate([FC['lens_u'], cy, FC['front'] - 0.01])
+    glass = M.cylinder(0.6, FC['glass_d']/2, FC['glass_d']/2, 64).translate([FC['lens_u'], cy, FC['front'] + 2.99])
+    led = M.cylinder(0.4, 1.4, 1.4, 16).translate([-FC['w']/2 + 7, cy - 8, FC['front'] - 0.01])
+    return dict(body=body, ring=ring, glass=glass, mount=plate + lip + leg, led=led)
+
+# ---------------- camera pod: the Facecam worked into the design ----------------
+POD = dict(cl=0.4, wall=2.4, floor=3.0, top=2.4, bezel=2.54, lens_d=36.0, led_d=2.6, front=2.74, r=8.0, ch=1.2,
+           lip=6.0, leg=18.0, leg_t=2.6, rib=0.4)
+def pod_frame():
+    """Where the Facecam sits in the pod (frame-local). Lens centred on the robot (u = 0), so the body sits to one side."""
+    P_ = POD; c = P_['cl']; v0 = FH + 0.2; vb = v0 + P_['floor'] + c; vt = vb + FC['h'] + c; v1 = vt + P_['top']
+    wf = P_['front']; wcam = wf - P_['bezel']; wback = wcam - FC['d'] - 1.0; uc = -FC['lens_u']
+    half = max(abs(uc - FC['w']/2), abs(uc + FC['w']/2)) + c + P_['wall']
+    return dict(v0=v0, vb=vb, vt=vt, v1=v1, wf=wf, wcam=wcam, wback=wback, uc=uc, half=half, lens_v=vb + FC['h']/2)
+def pod():
+    P_ = POD; G = pod_frame(); c = P_['cl']; ch = P_['ch']
+    W, H, D = 2*G['half'], G['v1'] - G['v0'], G['wf'] - G['wback']; vc = (G['v0'] + G['v1'])/2
+    core = M.extrude(rrect(W, H, P_['r']), D - 2*ch).translate([0, vc, G['wback'] + ch])
+    face = M.extrude(rrect(W - 2*ch, H - 2*ch, P_['r'] - ch), 0.01)
+    shell = M.hull(M.compose([core, face.translate([0, vc, G['wf'] - 0.01]), face.translate([0, vc, G['wback']])]))   # chamfered edges
+    cav = M.extrude(rrect(FC['w'] + 2*c, FC['h'] + 2*c, FC['r']), G['wcam'] - G['wback'] + 0.6).translate([G['uc'], G['vb'] + FC['h']/2, G['wback'] - 0.6])
+    side = G['uc'] - FC['w']/2 - c                                                                            # left edge of the camera bay
+    void = lbox(-G['half'] + P_['wall'], side - 2.0, G['vb'] - c, G['vt'], G['wback'] - 0.6, G['wcam'])         # hollow the spare side, 2 mm divider
+    body = shell - cav - void
+    lens = M.cylinder(P_['bezel'] + 1, P_['lens_d']/2, P_['lens_d']/2, 96).translate([0, G['lens_v'], G['wcam'] - 0.5])
+    cone = M.cylinder(1.0, P_['lens_d']/2, P_['lens_d']/2 + 1.0, 96).translate([0, G['lens_v'], G['wf'] - 0.999])
+    led = M.cylinder(P_['bezel'] + 1, P_['led_d']/2, P_['led_d']/2, 24).translate([G['uc'] + FC['led'][0], G['lens_v'] + FC['led'][1], G['wcam'] - 0.5])
+    body = body - lens - cone - led
+    lip = lbox(-40, 40, G['v0'] - P_['lip'], G['v0'] + 0.5, 0.2, G['wf'] - 0.4)
+    wl = -(FT + 0.2)
+    leg = lbox(-30, 30, G['v0'] - P_['leg'], G['v0'] + 0.5, wl - P_['leg_t'], wl)
+    ribs = [lbox(su*18 - 1, su*18 + 1, G['v0'] - P_['leg'] + 2, G['v0'] - 2, wl, wl + P_['rib']) for su in (-1, 1)]
+    body = body + lip + leg + M.batch_boolean(ribs, m3.OpType.Add)
+    body = body - M.cylinder(P_['leg_t'] + 1, 4.0, 4.0, 40).translate([0, 62.0 + FH/2, wl - P_['leg_t'] - 0.5])   # top frame screw head
+    vents = [lbox(u - 2, u + 2, G['v0'] - 0.1, G['vb'] + 0.1, G['wback'] + 8, wl - 6) for u in (-24, -12, 12, 24)]
+    body = body - M.batch_boolean(vents, m3.OpType.Add)                                                       # hidden vents under the back
+    screw = M.cylinder(P_['floor'] + 1, 3.3, 3.3, 32).translate([G['uc'], G['wcam'] - FC['d']/2, 0])          # 1/4" screw, optional [MEASURE]
+    body = body - lbox(G['uc'] - 3.3, G['uc'] + 3.3, G['v0'] - 0.1, G['vb'] + 0.1, G['wcam'] - FC['d']/2 - 3.3, G['wcam'] - FC['d']/2 + 3.3)
+    return body
+def facecam_in_pod():
+    G = pod_frame(); cy = G['lens_v']
+    body = M.extrude(rrect(FC['w'], FC['h'], FC['r']), FC['d']).translate([G['uc'], G['vb'] + FC['h']/2, G['wcam'] - FC['d']])
+    ring = M.cylinder(2.0, FC['ring_d']/2 - 0.4, FC['ring_d']/2 - 0.4, 64).translate([0, cy, G['wcam'] - 0.01])
+    glass = M.cylinder(0.6, FC['glass_d']/2, FC['glass_d']/2, 64).translate([0, cy, G['wcam'] + 1.99])
+    led = M.cylinder(0.4, 1.2, 1.2, 16).translate([G['uc'] + FC['led'][0], cy + FC['led'][1], G['wcam'] - 0.01])
+    return dict(body=body, ring=ring, glass=glass, led=led)
+def pod_layers(P0):
+    """Review only: the same pod sliced into 2.54 mm wood layers, alternating tones."""
+    G = pod_frame(); odd, even = [], []; k = 0; w = G['wf']
+    while w > G['wback'] + 0.01:
+        slab = P0 ^ lbox(-80, 80, 100, 220, w - T + 0.02, w); (odd if k % 2 else even).append(slab); w -= T; k += 1
+    return M.batch_boolean(even, m3.OpType.Add), M.batch_boolean(odd, m3.OpType.Add), k
+
 def pi_board():                          # review only: board, header, camera socket, USB ports, SD card
     C = CLIP; wp2 = -(FT + C['cl']) - C['pad'] - C['plate']; wb1 = wp2 - C['so']; wb0 = wb1 - PI['t']
     vb0 = C['pi_top'] - PI['L']; parts = {}
@@ -139,7 +202,10 @@ def cable_paths():
             w(30, 30, -FT - 3.6), w(4, GRV['d'] + 4, -FT - 3.0)] + down(4)
     usb = [w(FW/2 + 2, 70.5 + 11, -9.0), w(FW/2 + 7, 70.5 + 6, -12.0), w(FW/2 - 10, 70.5 - 12, -FT - 3.8),
            w(22, 26, -FT - 3.4), w(0, GRV['d'] + 4, -FT - 3.0)] + down(0)
-    return dict(pi=pi, hdmi=hdmi, usb=usb)
+    G = pod_frame()
+    fc = [w(G['uc'], G['lens_v'], G['wback'] - 1), w(G['uc'] - 2, G['lens_v'] - 8, G['wback'] - 9), w(6, FH - 6, -FT - 24), w(-8, FH - 40, -FT - 7),
+          w(-10, 70, -FT - 3.6), w(-5, GRV['d'] + 4, -FT - 3.0)] + down(-5)
+    return dict(pi=pi, hdmi=hdmi, usb=usb, fc=fc)
 
 # ---------------- checks ----------------
 def checks(S, K):
@@ -176,8 +242,22 @@ def checks(S, K):
     # 9. Pi stays clear of the frame back and the display board recess
     out['pi_gap_to_frame_back_mm'] = round(CLIP['pad'] + CLIP['plate'] + CLIP['so'] + CLIP['cl'], 1)
     # 10. tipping (Yoga 0.6 kg per Lenovo; others estimated)
+    out.update(stability(S, 'pi'))
+    fcs = stability(S, 'fc'); G = pod_frame()
+    out['fc'] = dict(tip_push_N=fcs['tip_push_N'], tilt_deg=fcs['tilt_deg'], mass_kg=fcs['mass_kg'], pod_g=POD_G,
+                     total_height_mm=round(L2W(0, G['v1'], G['wf'])[1], 1), pod_mm=[round(2*G['half']), round(G['v1'] - G['v0']), round(G['wf'] - G['wback'])],
+                     pod_layers=POD_LAYERS)
+    out['stand_g'] = round(S.volume()*1.24e-3*0.45); out['clip_g'] = round(K.volume()*1.24e-3)
+    return out
+
+def stability(S, cam):
+    """Yoga 0.6 kg (Lenovo spec), collar, stand, screen case, and the camera on top. Tip edge 55 mm behind centre."""
+    out = {}
+    if cam == 'pi': top = (0.025, *L2W(0, FH - 30, -FT - 12)[1:])
+    else:
+        G = pod_frame(); top = (0.096 + POD_G/1000, *L2W(0, G['lens_v'], (G['wcam'] + G['wback'])/2)[1:])
     parts = [(0.60, 24.3, 0.0), (0.126, (Y0 + COLLAR_TOP)/2, 0.0), (S.volume()*1.24e-6*0.45, 92.0, 0.0),
-             (0.32, *L2W(0, FH/2, -FT/2)[1:]), (0.025, *L2W(0, FH - 30, -FT - 12)[1:])]
+             (0.32, *L2W(0, FH/2, -FT/2)[1:]), top]
     m = sum(p[0] for p in parts); yc = sum(p[0]*p[1] for p in parts)/m; zc = sum(p[0]*p[2] for p in parts)/m
     edge = -55.0; restore = m*9.81*(zc - edge)/1000
     def push(v):
@@ -185,7 +265,7 @@ def checks(S, K):
         return restore/(arm/1000)
     out['mass_kg'] = round(m, 2); out['com'] = (round(yc, 1), round(zc, 1))
     out['tip_push_N'] = dict(top=round(push(FH), 1), middle=round(push(FH/2), 1), picture_bottom=round(push(FH/2 - 44), 1))
-    out['stand_g'] = round(S.volume()*1.24e-3*0.45); out['clip_g'] = round(K.volume()*1.24e-3)
+    out['tilt_deg'] = round(math.degrees(math.atan2(zc - edge, yc)), 1)
     return out
 
 def tm(man, world=True):
@@ -222,13 +302,19 @@ def payload():
     D['disp'] = h.pack(tm(disp, world=False)); D['screws'] = h.pack(tm(M.batch_boolean(heads, m3.OpType.Add), world=False))
     for k, v in pi_board().items(): D['pi_' + k] = h.pack(tm(v, world=False))
     hd, gl = camera_head(); D['cam'] = h.pack(tm(hd, world=False)); D['glass'] = h.pack(tm(gl, world=False))
+    global POD_G, POD_LAYERS
+    P0 = pod(); POD_G = round(P0.volume()*1.24e-3*0.9)
+    D['pod'] = h.pack(tm(P0, world=False)); ev, od, POD_LAYERS = pod_layers(P0)
+    D['pod_wa'] = h.pack(tm(ev, world=False)); D['pod_wb'] = h.pack(tm(od, world=False))
+    for k, v in facecam_in_pod().items(): D['fc_' + k] = h.pack(tm(v, world=False))
     pts, L = flex_path()
     leans = {}
     for lean in LEANS:
         setup(lean); S = stand(); info = checks(S, K)
         D[f'stand{int(lean)}'] = h.pack(tm(S))
-        cam = L2W(0, CLIP['lens_v'], CLIP['cl'] + CLIP['pod_d'])
-        leans[str(int(lean))] = dict(th=th, YO=round(Y_O, 2), ZO=Z_O, cables=cable_paths(), info=info, cam=cam.round(1).tolist())
+        cam = L2W(0, CLIP['lens_v'], CLIP['cl'] + CLIP['pod_d']); Gp = pod_frame(); fcam = L2W(0, Gp['lens_v'], -18)
+        leans[str(int(lean))] = dict(th=th, YO=round(Y_O, 2), ZO=Z_O, cables=cable_paths(), info=info,
+                                     cam=cam.round(1).tolist(), fcam=fcam.round(1).tolist())
     setup(LEAN)
     meta = dict(leans=leans, lean=int(LEAN), FH=FH, FT=FT, n=len(h.STACK), collar_top=COLLAR_TOP, deck=DECK_TOP,
                 flex=[list(map(float, p)) for p in pts], scr=[0, FH/2, 0.25], win=list(f.F['win'][:2]), neckvis=NECK_VIS)

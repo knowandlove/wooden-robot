@@ -250,9 +250,11 @@ Jason decided this in chat with Claude. Software should read this before plannin
 - **Locked (Jason):** the robot is the Yoga, the collar he already cut sitting on top of it (held with command strips),
   and the screen case he already built, connected on top of the collar. The TV head, the drum body and the
   vintage-computer / kiosk shapes are dropped.
-- **Locked (Jason):** use the camera he already has. Claude's reading, not yet confirmed: the Unistorm Pi Zero camera
-  (OV5647, 72 degree, camera on the end of a flex about 60 mm long). It needs a Pi, so the Pi Zero 2 WH rides with it.
-- **Candidate (Claude; Jason skipped the question):** the screen leans back 15 degrees. The review page also shows 12 and 20.
+- **Locked (Jason):** the screen leans back 15 degrees.
+- **Locked (Jason):** the camera is his Elgato Facecam (original model: 1080p60, 82 degree view, no microphone, USB-C,
+  needs a USB 3 port directly; Elgato says no hubs or extension cables). It is worked into the design, not clipped on:
+  a matte black printed pod on the screen's top edge with only the lens showing, centred on the robot. The Unistorm
+  Pi camera, the Pi Zero webcam idea and the printed camera clip are dropped.
 - **Candidate (Claude):** one printed stand, matte black, no screws (`hardware/cad/hub_stand.py`). A thin foot drops into
   the collar's top ring (ring 11) and sits on the deck. A 62 mm neck shows 30 mm above the collar on its axis. The screen
   case drops 10 mm into a slot in the neck top, which is cut square to the screen; two small crush ribs keep it snug. A
@@ -260,18 +262,16 @@ Jason decided this in chat with Claude. Software should read this before plannin
   into the neck, through the collar, out the back tunnel to the Yoga. The middle of the slot's back wall is open: the
   screen case's bottom frame screw head sits there and the cables drop straight in. This replaces the neck printed for
   the TV head (that one needed metal screws at both ends). A turning version later would use the same ring-11 interface.
-- **Candidate (Claude):** a printed clip that hangs on the screen's top edge. A small pod in front holds the camera, lens
-  about 8 mm below the top edge and 10 mm clear of the picture. Behind the screen, the Pi Zero 2 WH sits on four pins,
-  camera socket up, parts side facing out. The flex goes up, through a slot in the clip and over the top edge. The top
-  frame screw's head sits in a hole in the clip, which keeps it centred.
-- **Software note (for Codex):** plan for the Pi Zero 2 WH as a plug-in USB webcam (UVC gadget, as in Raspberry Pi's
-  plug-and-play USB webcam tutorial), cabled from its USB data port (not PWR) to the Yoga. The Yoga then sees an ordinary
-  webcam and the Pi needs no network after setup. This camera has no microphone; the Yoga's own mics stay in use. For
-  faces, prefer the sensor's binned full-view mode (1296 x 972, or 1280 x 720 scaled) over 1080p, which is a narrower
-  centre crop. Some people report Windows showing "Unknown USB device" with this setup; fallbacks are streaming over the
-  home network or a USB webcam. Real capture stays behind the pairing gate.
-- **To measure before print files:** the camera flex end to end (assumed 60 mm; the clip needs about 47 mm plus margin)
-  and the camera end of the flex (assumed 11.5 mm wide, lens block 8.5 mm square).
-- Stability: the Yoga weighs 0.6 kg (Lenovo spec); the whole robot is about 1.1 kg. About 2.6 N of push on the top edge
-  of the screen could tip it back. Normal taps are well under that.
-- Print files exist for the 15 degree version but are held until Jason signs off.
+- **Candidate (Claude):** the camera pod, about 100 x 54 x 62 mm and 70 g, chamfered edges. The Facecam slides in from the
+  open back (cable out, warm air out). The lens hole is centred on the robot, so the camera sits off-centre inside with a
+  hollow spare side. A pinhole keeps the camera's light visible. A short lip in front and a leg behind grip the top edge,
+  with a hole for the top frame screw head. Hidden vents underneath; an optional 1/4-inch screw into the camera's thread.
+- **Software note (for Codex):** the Facecam is a standard UVC webcam on Windows, plugged straight into a USB 3 port on
+  the Yoga. No microphone; the Yoga's own mics stay in use. Fixed focus, sharpest from 30 to 120 cm. Real capture stays
+  behind the pairing gate.
+- **To measure before the pod's print file:** the Facecam body (spec says 79 x 48 x 58 mm), where its lens and its light
+  sit on the front, and where its 1/4-inch thread is with the monitor mount removed.
+- Stability: the Yoga weighs 0.6 kg (Lenovo spec); with the pod and camera on top the robot is about 1.26 kg. About 2.6 N
+  of push on the top edge of the screen could tip it back. Normal taps are well under that.
+- Jason asked for concept renders before signing off (5 Dec). The stand's print file exists but is held; the pod's
+  print file waits for the camera measurements.
