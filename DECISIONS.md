@@ -282,10 +282,12 @@ Jason decided this in chat with Claude. Software should read this before plannin
   behind the pairing gate.
 - **Software note (for Codex), 5 Dec:** what the Yoga Mini itself can sense (Lenovo's spec sheet plus press coverage):
   two microphones, one 2 W speaker, Wi-Fi Sensing human presence detection (wakes the PC when someone moves nearby), an
-  accelerometer Lenovo uses for tap and pick-up gestures, a touch panel on its top (now covered by the collar), a light
-  on its underside, and a fingerprint reader in the power button. No camera and no ambient light sensor. Worth checking:
-  whether a Windows app can read the presence sensing and the accelerometer (wake when someone walks in, notice bumps),
-  and whether Lenovo's tap gestures fire when someone taps the 7-inch touch screen.
+  accelerometer that senses taps on the case (a tap toggles the light; a second tap gesture for cross-device sharing is
+  due in an update) and reportedly pick-up and tilt, an LED strip in the ring of vents underneath (glows on wake,
+  pulses with media, blinks for notifications), and a fingerprint reader in the power button. No camera and no ambient
+  light sensor. One article calls the top a touch panel, but StorageReview's hands-on review found no touch controls on
+  top; the "touch controls" are the taps. Worth checking: whether a Windows app can read the presence sensing, the taps
+  and the light (Dynamic Lighting), and whether taps on the 7-inch touch screen toggle the Yoga's light by accident.
 - **Locked (Jason):** microphones: test the Yoga's own two front mics first (GPT-Live already uses them). If they struggle
   across the kitchen, add his RØDE VideoMicro tucked into the camera pod beside the lens (pod gets wider, no red shock
   mount), cabled down the neck to the Yoga's side headset jack through a TRS-to-TRRS adapter such as the RØDE SC4.
