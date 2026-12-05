@@ -271,11 +271,12 @@ Jason decided this in chat with Claude. Software should read this before plannin
 - **Candidate (Claude), updated 5 Dec from Jason's ruler photos:** the camera pod, 85 x 55 x 62 mm and about 59 g,
   chamfered edges, now even on both sides because the Facecam's lens turned out to be centred (the earlier off-centre
   layout with a hollow spare side is dropped). The Facecam slides in from the open back (cable out, warm air out). A
-  3 mm pinhole for its blue status light sits 31.7 mm left of the lens centre and about 6 mm below it. A short lip in
+  3 mm pinhole for its blue status light sits 31.7 mm left of the lens centre, level with it. A short lip in
   front (now flush with the face) and a leg behind grip the top edge, with a hole for the top frame screw head. Hidden
   vents underneath. A printed black 1/4-20 thumbscrew (18 mm fluted knob, 2 g) goes up through a slot in the floor into
   the camera's tripod thread; the slot allows 4 mm either way. Prints face down; only the back leg needs a support
-  (build plate only). A 20-minute fit test (the pod's front 11.5 mm) is offered first. Files held until sign-off.
+  (build plate only). Jason chose a 20-minute fit test first (the pod's front 11.5 mm, plus the thumbscrew; sent 5 Dec).
+  The full pod file is held until the fit test passes.
 - **Software note (for Codex):** the Facecam is a standard UVC webcam on Windows, plugged straight into a USB 3 port on
   the Yoga. No microphone; the Yoga's own mics stay in use. Fixed focus, sharpest from 30 to 120 cm. Real capture stays
   behind the pairing gate.
@@ -284,14 +285,14 @@ Jason decided this in chat with Claude. Software should read this before plannin
   mount), cabled down the neck to the Yoga's side headset jack through a TRS-to-TRRS adapter such as the RØDE SC4.
 - **Measured (from Jason's three ruler photos, 5 Dec):** Facecam body per Elgato, W 79 x H 48 x D 58 mm. Lens centred
   left-right (within about 1 mm); taken as centred top-bottom. Blue status light (Elgato calls it the status LED, on the
-  left edge of the front): 31.7 mm left of centre, about 6 mm below the lens centre, give or take 3 mm (least certain).
+  left edge of the front): 31.7 mm left of centre, level with the lens centre (Jason checked on the camera).
   1/4-inch thread: centred left-right, 32.5 mm behind the front, give or take 2.5. The photos have strong perspective,
   so positions were measured against the camera's own outline and corrected for perspective (the round pad around
   the thread comes out round, which checks the correction).
 - Stability: the Yoga weighs 0.6 kg (Lenovo spec); with the pod and camera on top the robot is about 1.26 kg. About 2.6 N
   of push on the top edge of the screen could tip it back. Normal taps are well under that.
 - Jason asked for concept renders before signing off (5 Dec). The neck and hat files were sent after sign-off; the pod,
-  its fit test and the thumbscrew are ready and held until he signs off the updated pod.
+  its fit test and the thumbscrew are ready; the fit test and thumbscrew were sent, the full pod waits on the test.
 
 ### Parts arrived — 5 Dec 2026 (hardware, Claude)
 

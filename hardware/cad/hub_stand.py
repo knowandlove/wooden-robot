@@ -155,11 +155,11 @@ def clip():
     return body
 
 FC = dict(w=79.0, h=48.0, d=58.0, r=6.0, lens_u=0.0, ring_d=34.0, glass_d=21.0, front=4.0, kg=0.096 + 0.045,
-          led=(-31.7, -6.0), screw=(0.0, 32.5), screw_tol=4.0)
+          led=(-31.7, 0.0), screw=(0.0, 32.5), screw_tol=4.0)
 # Measured from Jason's three ruler photos (5 Dec), using the camera's own outline as the scale (the photos have strong
 # perspective, so the ruler only checks it): lens centred left-right (within about 1 mm; it is not off to one side) and
 # taken as centred top-bottom. Blue status light (Elgato: "status LED", left edge of the front): 31.7 mm left of centre,
-# about 6 mm below the lens centre (+-3 mm, the least certain number). 1/4-inch thread: centred left-right, 32.5 mm
+# level with the lens centre (Jason checked on the camera, 5 Dec; the photos alone could not settle its height). 1/4-inch thread: centred left-right, 32.5 mm
 # behind the front (+-2.5), checked two ways (side photo, and the bottom photo corrected for perspective, where the
 # round pad also comes out round). The floor gets a slot so +-4 mm of thread position still lines up.
 # Elgato Facecam (original): W 79 x H 48 x D 58 mm, 96 g without mount (Elgato spec). Its monitor clip is drawn roughly.
