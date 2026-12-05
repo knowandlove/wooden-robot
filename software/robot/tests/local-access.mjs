@@ -45,6 +45,8 @@ async function startService() {
       ROBOT_LOCAL_TOKEN: token,
       ROBOT_VOICE_ENV_FILE: configPath,
       ROBOT_DATA_DIR: join(directory, "data"),
+      ROBOT_MEMORY_DB: "",
+      ROBOT_REMOTE_ACCESS_FILE: "",
       OPENAI_API_KEY: "",
     },
     windowsHide: true,

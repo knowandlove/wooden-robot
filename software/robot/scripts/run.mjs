@@ -3,6 +3,13 @@ import { fileURLToPath } from "node:url";
 process.chdir(fileURLToPath(new URL("..", import.meta.url)));
 const production = process.argv.includes("--production");
 const port = process.env.PORT || "3000";
+// Private owner/memory deployments cannot be widened by a HOST override.
+const host =
+  process.env.ROBOT_LOCAL_TOKEN ||
+  process.env.ROBOT_REMOTE_ACCESS_FILE ||
+  process.env.ROBOT_MEMORY_DB
+    ? "127.0.0.1"
+    : process.env.HOST || "0.0.0.0";
 const children = [];
 const closed = new Set();
 let stopping = false;
@@ -37,7 +44,7 @@ for (const args of [
     "node_modules/next/dist/bin/next",
     production ? "start" : "dev",
     "--hostname",
-    process.env.HOST || "0.0.0.0",
+    host,
     "--port",
     port,
   ],
@@ -47,7 +54,11 @@ for (const args of [
     ["--import", "./scripts/managed-child.mjs", ...args],
     {
       stdio: ["inherit", "inherit", "inherit", "ipc"],
-      env: process.env,
+      env: {
+        ...process.env,
+        HOST: host,
+        ROBOT_LOOPBACK_BOUND: host === "127.0.0.1" ? "1" : "",
+      },
       windowsHide: true,
     },
   );

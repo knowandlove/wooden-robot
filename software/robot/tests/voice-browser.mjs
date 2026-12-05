@@ -25,7 +25,14 @@ async function startService() {
       testPort,
     ],
     {
-      env: { ...process.env, ROBOT_LOCAL_TOKEN: "", ROBOT_ACCESS_SECRET: "" },
+      env: {
+        ...process.env,
+        ROBOT_LOCAL_TOKEN: "",
+        ROBOT_ACCESS_SECRET: "",
+        ROBOT_MEMORY_DB: "",
+        ROBOT_REMOTE_ACCESS_FILE: "",
+        ROBOT_VOICE_ENV_FILE: "",
+      },
       windowsHide: true,
       stdio: ["ignore", "pipe", "pipe", "ipc"],
     },

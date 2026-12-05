@@ -3,8 +3,8 @@ import {
   ACCESS_COOKIE,
   localAccessRequired,
   readAccess,
-  safeLocalRequest,
 } from "../../../lib/local-access";
+import { requestAccess } from "../../../lib/request-access";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
@@ -12,20 +12,22 @@ async function proxy(request: NextRequest) {
   const authenticatedMode =
     localAccessRequired() && request.nextUrl.pathname !== "/api/health";
   const cookie = request.cookies.get(ACCESS_COOKIE)?.value;
+  const access = authenticatedMode
+    ? requestAccess(request.headers, request.method !== "GET")
+    : null;
+  const session = access
+    ? readAccess(cookie, Date.now(), access.audience)
+    : null;
   if (authenticatedMode) {
-    if (
-      !safeLocalRequest(
-        request.headers.get("host"),
-        request.headers.get("origin"),
-        request.headers.get("sec-fetch-site"),
-        request.method !== "GET",
-      )
-    )
+    if (!access)
       return Response.json(
-        { error: "Only same-origin requests on this PC are allowed." },
+        {
+          error:
+            "Only paired local or approved Tailscale owner requests are allowed.",
+        },
         { status: 403 },
       );
-    if (!readAccess(cookie))
+    if (!session)
       return Response.json(
         { error: "Local pairing required." },
         { status: 401 },
@@ -73,7 +75,12 @@ async function proxy(request: NextRequest) {
       }
       payload = Buffer.concat(parts).toString("utf8");
     }
-    if (authenticatedMode && !readAccess(cookie))
+    if (
+      authenticatedMode &&
+      (!access ||
+        !requestAccess(request.headers, request.method !== "GET") ||
+        !readAccess(cookie, Date.now(), access.audience))
+    )
       return Response.json(
         { error: "Local pairing expired or revoked." },
         { status: 401 },
@@ -84,7 +91,12 @@ async function proxy(request: NextRequest) {
     // Revoke already-open streams as well as future requests.
     const expiry = authenticatedMode
       ? setInterval(() => {
-          if (!readAccess(cookie)) controller.abort();
+          if (
+            !access ||
+            !requestAccess(request.headers) ||
+            !readAccess(cookie, Date.now(), access.audience)
+          )
+            controller.abort();
         }, 1000)
       : undefined;
     const cleanup = () => {
@@ -95,13 +107,16 @@ async function proxy(request: NextRequest) {
     let response: Response;
     try {
       response = await fetch(
-        `http://127.0.0.1:${port}${request.nextUrl.pathname}`,
+        `http://127.0.0.1:${port}${request.nextUrl.pathname}${request.nextUrl.search}`,
         {
           method: request.method,
           headers: {
             "Content-Type": "application/json",
             ...(authenticatedMode
-              ? { "x-robot-local-token": process.env.ROBOT_LOCAL_TOKEN! }
+              ? {
+                  "x-robot-local-token": process.env.ROBOT_LOCAL_TOKEN!,
+                  "x-robot-session-id": session!.nonce,
+                }
               : {}),
           },
           body: payload,

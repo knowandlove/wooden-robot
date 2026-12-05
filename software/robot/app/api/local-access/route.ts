@@ -6,9 +6,9 @@ import {
   localAccessRequired,
   readAccess,
   revokeAccess,
-  safeLocalRequest,
   sameSecret,
 } from "../../../lib/local-access";
+import { requestAccess } from "../../../lib/request-access";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 const options = {
@@ -18,12 +18,7 @@ const options = {
   maxAge: ACCESS_SECONDS,
 };
 function allowed(request: NextRequest, mutation = false) {
-  return safeLocalRequest(
-    request.headers.get("host"),
-    request.headers.get("origin"),
-    request.headers.get("sec-fetch-site"),
-    mutation,
-  );
+  return requestAccess(request.headers, mutation);
 }
 function reply(value: object, status = 200) {
   return NextResponse.json(value, {
@@ -34,19 +29,36 @@ function reply(value: object, status = 200) {
 export async function GET(request: NextRequest) {
   const required = localAccessRequired();
   if (!required) return reply({ required: false, authenticated: true });
-  if (!allowed(request)) return reply({ error: "Local access only." }, 403);
-  const session = readAccess(request.cookies.get(ACCESS_COOKIE)?.value);
+  const access = allowed(request);
+  if (!access)
+    return reply(
+      {
+        error:
+          "Use the paired local browser or your approved Tailscale account.",
+      },
+      403,
+    );
+  const session = readAccess(
+    request.cookies.get(ACCESS_COOKIE)?.value,
+    Date.now(),
+    access.audience,
+  );
   const response = reply({
     required,
     authenticated: !required || Boolean(session),
+    mode: access.mode,
   });
   if (session)
-    response.cookies.set(ACCESS_COOKIE, issueAccess(session.nonce), options);
+    response.cookies.set(
+      ACCESS_COOKIE,
+      issueAccess(session.nonce, Date.now(), access.audience),
+      { ...options, secure: access.secure },
+    );
   return response;
 }
 export async function POST(request: NextRequest) {
-  if (!allowed(request, true))
-    return reply({ error: "Unexpected request origin." }, 403);
+  const access = allowed(request, true);
+  if (!access) return reply({ error: "Unexpected request origin." }, 403);
   if (!request.headers.get("content-type")?.startsWith("application/json"))
     return reply({ error: "JSON required." }, 415);
   const reader = request.body?.getReader();
@@ -64,25 +76,39 @@ export async function POST(request: NextRequest) {
       parts.push(value);
     }
   const body = Buffer.concat(parts).toString("utf8");
-  let token: unknown;
+  let input: { token?: unknown; signIn?: unknown };
   try {
-    token = JSON.parse(body).token;
+    input = JSON.parse(body);
+    if (!input || typeof input !== "object" || Array.isArray(input))
+      throw new Error();
   } catch {
     return reply({ error: "Invalid request." }, 400);
   }
-  if (!sameSecret(token, process.env.ROBOT_LOCAL_TOKEN || ""))
+  if (
+    access.mode === "tailscale"
+      ? input.signIn !== true
+      : !sameSecret(input.token, process.env.ROBOT_LOCAL_TOKEN || "")
+  )
     return reply({ error: "Open the locally paired robot shortcut." }, 403);
-  const response = reply({ required: true, authenticated: true });
-  response.cookies.set(ACCESS_COOKIE, issueAccess(), options);
+  const response = reply({
+    required: true,
+    authenticated: true,
+    mode: access.mode,
+  });
+  response.cookies.set(
+    ACCESS_COOKIE,
+    issueAccess(undefined, Date.now(), access.audience),
+    { ...options, secure: access.secure },
+  );
   return response;
 }
 export async function DELETE(request: NextRequest) {
-  if (!allowed(request, true))
-    return reply({ error: "Unexpected request origin." }, 403);
+  const access = allowed(request, true);
+  if (!access) return reply({ error: "Unexpected request origin." }, 403);
   const cookie = request.cookies.get(ACCESS_COOKIE)?.value;
-  if (!readAccess(cookie))
+  if (!readAccess(cookie, Date.now(), access.audience))
     return reply({ error: "Local pairing required." }, 401);
-  revokeAccess(cookie);
+  revokeAccess(cookie, access.audience);
   try {
     await fetch(
       `http://127.0.0.1:${process.env.CORE_PORT || "4100"}/api/voice/revoke`,
@@ -95,7 +121,15 @@ export async function DELETE(request: NextRequest) {
   } catch {
     /* The heartbeat watchdog closes any session if the core is unavailable. */
   }
-  const response = reply({ required: true, authenticated: false });
-  response.cookies.set(ACCESS_COOKIE, "", { ...options, maxAge: 0 });
+  const response = reply({
+    required: true,
+    authenticated: false,
+    mode: access.mode,
+  });
+  response.cookies.set(ACCESS_COOKIE, "", {
+    ...options,
+    maxAge: 0,
+    secure: access.secure,
+  });
   return response;
 }
