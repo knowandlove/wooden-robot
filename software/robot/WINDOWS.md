@@ -147,28 +147,25 @@ compare them with the browser's output activity and the physical speaker check.
 Chromium can report zero received energy while the muted WebRTC playback driver
 feeds audible Web Audio output; `hadOutput` is the relevant local signal.
 
-## Separate OpenAI project for the robot
+## Existing OpenAI project and key
 
-Jason requested a separate project and key so the robot's monthly limit applies
-to its own work. In the [OpenAI dashboard](https://platform.openai.com/settings/):
+Jason's latest instruction is to use the existing shared OpenAI project and the
+existing scoutbot key for both voice and reasoning. This supersedes the earlier
+separate-project setup. No new project, service account or replacement key is
+required. Keep `OPENAI_API_KEY` in the existing private file:
 
-1. Create a project named **Wooden Robot**, then select it.
-2. In this project's **Limits**, set **$40/month** and turn on **Enforce a hard
-   limit**. This suggested ceiling covers 31 days at $1/day voice plus the approved
-   $0.25/day reasoning allowance. Optional alerts at $20 and $30 provide notice.
-3. Under this project's **Members**, create a service account called **yoga-hub**.
-   Its key belongs to this project. Enable `gpt-live-1.1` model access; the bounded
-   reasoning increment initially uses `gpt-6-luna` when explicitly enabled.
-4. Replace only `OPENAI_API_KEY=` in
-   `C:\Users\jason\AppData\Local\WoodenRobot\voice.env` with this new key. Do not
-   paste it into chat, commands or Git. No admin API key is needed. Do not revoke
-   an old shared key that other work still uses.
+`C:\Users\jason\AppData\Local\WoodenRobot\voice.env`
 
-Project spend enforcement affects that project; organization limits and shared
-credit balance still apply across projects. Enforcement can lag slightly, and
-alerts alone do not stop requests. Keep the existing 20-minute application guard
-and the approved separate reasoning guard as well. Account setup and the new key
-have not been verified by writing these instructions.
+The core uses that same key for `gpt-live-1.1` and, when enabled, `gpt-6-luna`.
+Never paste it into chat, commands or Git. No admin API key is needed. Keep the
+adjustable **20-minute daily voice cap** and **$0.25/day reasoning allowance**.
+Reasoning remains disabled by default until the reviewed implementation is
+explicitly enabled; waiting for another project or key is not a prerequisite.
+
+Leave existing shared billing settings unchanged. Do not apply the previous
+robot-only $40/month suggestion to this shared project or key: provider limits
+there also apply to other work using them. The robot's local guards account for
+its own calls; they are not a guaranteed provider invoice ceiling.
 [Project setup](https://help.openai.com/en/articles/9186755-managing-projects-in-the-api-platform),
 [spend limits](https://developers.openai.com/api/docs/guides/spend-limits)
 

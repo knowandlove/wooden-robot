@@ -337,7 +337,7 @@ Temporary continuity retention remains proposed. The durable rule is explicit
 request plus read-back plus confirmation before writing.
 [Session context reference](https://developers.openai.com/api/docs/guides/live-conversations)
 
-### Approved allowance and isolated OpenAI project
+### Approved allowance and existing OpenAI project
 
 Twenty active voice minutes cost approximately $1 at the current $0.05/minute
 rate, before backend calls; standby is $0.02/minute. The existing local minutes
@@ -348,8 +348,9 @@ costs are separate in both the UI and accounting.
 
 Jason approved an additional adjustable **$0.25/day reasoning allowance** while tuning.
 This is a ceiling for evaluation and normal reasoning combined, not a spending
-target. Enable it only after the dedicated robot project/key is configured and
-the implementation is reviewed. Start with `gpt-6-luna` at low
+target. Use the existing scoutbot OpenAI project and key, as Jason subsequently
+requested; no replacement key or separate project is required. Enable reasoning
+after the implementation is reviewed. Start with `gpt-6-luna` at low
 reasoning effort; compare `gpt-6.2-sol` on the same representative questions before
 settling the default. Keep the chosen model explicit and swappable. No automatic
 escalation to a more expensive model. Use Standard pricing for this first trial.
@@ -371,13 +372,13 @@ An exhausted backend allowance must produce an honest bounded response, without
 silently spending through another route. Corrupt accounting fails closed.
 
 This is an application spending guard, not a guaranteed provider invoice ceiling.
-Use a separate **Wooden Robot** OpenAI project and its own service-account key;
-Jason requested isolation from his other work. Suggested project hard limit:
-$40/month, covering 31 days at $1.25/day with a small margin. Jason sets it in
-his account, not at organization level. Alerts alone do not stop requests, and
-provider enforcement can lag slightly. Shared organization limits and credit
-balance still apply. No admin API key belongs in the robot app. Setup instructions
-are in [WINDOWS.md](robot/WINDOWS.md#separate-openai-project-for-the-robot).
+Jason's latest choice is to keep all OpenAI work in the existing shared project
+with the existing scoutbot key. This supersedes the separate-project proposal.
+Keep the robot's 20-minute voice and $0.25/day reasoning guards; leave the shared
+account's billing settings unchanged. A project or key limit would also cover
+other work using it, so do not apply the earlier robot-only $40/month suggestion
+to this shared project/key. No admin API key belongs in the robot app. Setup notes
+are in [WINDOWS.md](robot/WINDOWS.md#existing-openai-project-and-key).
 [Provider spend limits](https://developers.openai.com/api/docs/guides/spend-limits)
 
 ### Delivery sequence and acceptance

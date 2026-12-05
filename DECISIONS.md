@@ -244,3 +244,15 @@ Jason decided this in chat with Claude. Software should read this before plannin
   also contains other work. A separate robot project/key is needed for his requested
   project-level spending isolation, not to add model capabilities. Leave the old
   project and key intact. The new key stays in the private local environment file.
+
+### Existing OpenAI project and key retained — 4 Dec 2026 (Jason in Codex)
+
+- Jason explicitly changed the preceding setup decision: keep the robot in the
+  existing shared OpenAI project and use the existing scoutbot key for voice and
+  reasoning. Do not require a separate project, service account or replacement key.
+- Keep the robot's adjustable 20-minute daily voice cap and approved $0.25/day
+  reasoning allowance. Leave shared provider billing settings unchanged; the
+  earlier robot-only $40/month project-limit suggestion is superseded.
+- The key remains in the private local voice.env file. This decision does not
+  change mem0's separate source store or repair its connector authentication.
+- Draft PRs remain drafts. This correction does not merge or deploy them.
