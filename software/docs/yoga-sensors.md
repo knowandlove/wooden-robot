@@ -1,0 +1,140 @@
+# Yoga sensors and lighting investigation
+
+5 December 2026: local, non-admin investigation of Jason's Lenovo Yoga Mini i
+Gen 11 (01IPH11 / 91E60001UT), Windows 11 Pro build 26200. The Facecam and
+7-inch touchscreen are separate devices; no top touch panel or light sensor assumed.
+
+## What the local checks established
+
+| Feature | Result on this Yoga | What remains unproved |
+| --- | --- | --- |
+| Wi-Fi presence | One `HumanPresenceSensor`; access `Allowed`; native reads succeed. Presence supported, engagement unsupported, distance range unreported. | Transitions, live distance availability, latency, enabled wake/leave settings. |
+| Accelerometer | Native reads and `Shaken` subscription succeed; minimum interval **5 ms**, current **100 ms**. `SimpleOrientationSensor` also exists. | Delivery rate, tap/pickup/tilt behavior, actual `Shaken` emission. |
+| Adaptive Lighting | `LampArray`: **zero devices**. | Current BIOS controller, Dynamic Lighting visibility, usable control. |
+
+These establish capabilities, not demonstrated behavior. No presence, distance,
+or raw movement readings entered chat/tool logs. Zero exposed lights does not
+prove the ring cannot support Windows control.
+
+## Standard Windows interfaces, rates, and access
+
+**Presence:** `HumanPresenceSensor.ReadingChanged` signals significant changes,
+not fixed Hz. States are Unknown/Present/NotPresent; distance is nullable
+millimetres. Unknown is not absence; null is not zero. [API][presence],
+[states][states], [distance][distance].
+
+Check **Settings → Privacy & security → Presence sensing**; desktop apps are
+controlled together, packaged apps declare `humanPresence`. Access must be checked
+again in the worker; denial stops collection. Wake/leave settings are separate.
+[Privacy][privacy], [capabilities][capabilities].
+
+**Motion:** X/Y/Z acceleration is in g. The 100 ms interval means nominal 10 Hz,
+not measured delivery; Windows determines actual timing. Respect the minimum and
+release subscriptions when done. [Accelerometer][accelerometer], [timing][interval].
+
+`Shaken` is a native **shake**, not Lenovo's case-tap gesture. Few devices emit it;
+subscription can succeed without events, and it needs no report interval.
+Keep native shake and screen-tap counters distinct. [Shaken][shaken]. The tiny
+C# WinRT bridge compiled, loaded and subscribed using the installed Framework,
+without an SDK install. Actual driver emission remains unproved.
+
+**Lights:** `Windows.Devices.Lights.LampArray` exposes HID colours, brightness,
+availability and minimum update interval. Windows arbitrates control; background
+apps require package identity, the lighting extension and user priority under
+**Personalization → Dynamic Lighting**. A page alone cannot provide this native
+integration. [LampArray][lamp], [background control][lighting].
+
+## Lenovo software and supported settings
+
+Lenovo confirms Wi-Fi signal-change presence/wake and greeting/notification
+lighting. [Announcement][announcement], [PSREF][psref].
+
+The guide names **Lenovo AI Turbo Engine → Lighting Setting** as default, with
+per-mode controls. Its supported alternative is **BIOS → Devices → Lighting
+Setup → Lighting Control → Windows Dynamic Lighting**. Boot lighting has a
+separate **Boot Up Lighting Control**. Single taps toggle lighting; double taps
+and customization depend on software version. [Manual mirror: settings][guide-light],
+[BIOS][guide-controller], [gestures][guide-tap].
+
+The [official guide][guide] did not render; instructions came from the labelled
+Lenovo-authored manual mirror. No supported public Lenovo SDK was found, which
+does not establish that none exists.
+
+AI Turbo Engine/Vantage were **not found** in checked StartApps, Appx inventories
+or uninstall lists. Settings accessibility inspection failed; visible controls
+and the current BIOS controller remain unchecked.
+
+## Does touching the face toggle the ring?
+
+**Unresolved.** USB touch and chassis acceleration differ; shared-support vibration
+is a hypothesis. Compare gentle screen taps, case taps and desk movement while
+watching the ring and separate counters. If accidental toggles occur, inspect
+AI Turbo Engine gesture options; a disable/remap remedy needs installed-version
+verification and Jason's approval. Do not change wiring or the wooden assembly.
+
+## Demo and best-practice decision
+
+Build with the installed dependencies (`npm run build`), then run
+`node scripts/yoga-demo.mjs` from `software/robot`; observation is disabled
+by default. After explicit approval, `node scripts/yoga-demo.mjs --allow-local-script`
+permits process-only `RemoteSigned` for this demo session.
+
+Open **http://127.0.0.1:3100/yoga-sensors**. Separate pairing cookies protect the
+existing hub on port 3000. The demo binds only loopback, provides explicit
+Start/Stop, and has no OpenAI key, Tailscale route or saved activity history.
+Sensor data stays on the Yoga; colour buttons remain disabled without usable lights.
+
+Research improves the initial idea: respect event semantics/access/timing, prefer
+presence transitions where supported, and retain the face's microphone indicator
+because lighting control can be unavailable. The existing explicit voice tap stays.
+
+Options (proposals, not enabled behavior):
+
+1. **Recommended: presence for expression/wake, explicit face tap for voice.**
+   Presence never opens the microphone.
+2. **Later ring status:** listening/thinking glow, brightness-limited, after control works.
+3. **Later case gesture:** tap-to-talk after false-trigger and Lenovo-conflict testing.
+4. **Hardware-neutral fallback:** keep touchscreen controls if Yoga features disappoint.
+
+## Current step and required handoff
+
+**Step: demo running locally; native reads verified; physical acceptance pending.**
+All 42 core tests (including nine sensor tests) and production build passed. Browser/API fixtures verified pairing,
+remote denial, separate hub/lab cookies, Stop during a delayed Start, and 1024-pixel
+layout. An approved five-second native test verified successful presence and
+acceleration reads without exporting their values. These tests do not prove
+physical transitions or tap behavior.
+
+Two diagnostic issues were resolved without changing protections: the bridge's
+initial `0x80131047` was PowerShell treating WinMD metadata as an assembly;
+compiler parameters fixed it. Presence open `0x80070005` occurred in Codex's
+restricted process sandbox; the same test passed in the normal, non-admin Windows
+user session used by the demo. Neither established a Smart App Control block.
+
+The initial probe hit **Restricted execution policy**, not an identified Smart
+App Control block. Jason separately approved the probe and the local demo session
+with process-only `RemoteSigned`. No persistent policy/settings, drivers or
+BIOS changed; nothing installed or reverse-engineered. Smart App Control and
+command approvals stay on.
+
+Waiting on Jason's physical presence/tap checks. Any install,
+setting/driver/BIOS change or admin step needs separate approval; Jason handles
+admin prompts. Repeat false-trigger tests after wooden assembly. Draft PR only;
+no merge or automatic voice activation.
+
+[presence]: https://learn.microsoft.com/en-us/uwp/api/windows.devices.sensors.humanpresencesensor
+[states]: https://learn.microsoft.com/en-us/uwp/api/windows.devices.sensors.humanpresence
+[distance]: https://learn.microsoft.com/en-us/uwp/api/windows.devices.sensors.humanpresencesensorreading.distanceinmillimeters
+[privacy]: https://support.microsoft.com/en-us/windows/privacy/managing-presence-sensing-settings-in-windows-11
+[capabilities]: https://learn.microsoft.com/en-us/windows/apps/package-and-deploy/app-capability-declarations
+[accelerometer]: https://learn.microsoft.com/en-us/uwp/api/windows.devices.sensors.accelerometer
+[interval]: https://learn.microsoft.com/en-us/uwp/api/windows.devices.sensors.accelerometer.reportinterval
+[shaken]: https://learn.microsoft.com/en-us/uwp/api/windows.devices.sensors.accelerometer.shaken
+[lamp]: https://learn.microsoft.com/en-us/uwp/api/windows.devices.lights.lamparray
+[lighting]: https://learn.microsoft.com/en-us/windows/apps/develop/devices-sensors/lighting-dynamic-lamparray
+[announcement]: https://news.lenovo.com/pressroom/press-releases/lenovo-at-ces-2026-smarter-ai-for-more-intuitive-and-connected-pc-experiences/
+[psref]: https://psref.lenovo.com/syspool/Sys/PDF/Yoga/Yoga_Mini_01IPH11/Yoga_Mini_01IPH11_Spec.pdf
+[guide]: https://support.lenovo.com/us/en/documentation/sg10753
+[guide-light]: https://www.manualslib.com/manual/4661461/Lenovo-Yoga-Mini-01iph11.html?page=28
+[guide-controller]: https://www.manualslib.com/manual/4661461/Lenovo-Yoga-Mini-01iph11.html?page=29
+[guide-tap]: https://www.manualslib.com/manual/4661461/Lenovo-Yoga-Mini-01iph11.html?page=22
