@@ -6,7 +6,8 @@ import { join } from "node:path";
 
 // All media, WebRTC, and API traffic is fake. The managed server renders the
 // production page only; no core is started and no provider key file is loaded.
-const base = process.env.TEST_BASE_URL || "http://127.0.0.1:3110";
+const testPort = process.env.VOICE_TEST_PORT || "3110";
+const base = process.env.TEST_BASE_URL || `http://127.0.0.1:${testPort}`;
 let service;
 let browser;
 async function startService() {
@@ -21,7 +22,7 @@ async function startService() {
       "--hostname",
       "127.0.0.1",
       "--port",
-      "3110",
+      testPort,
     ],
     {
       env: { ...process.env, ROBOT_LOCAL_TOKEN: "", ROBOT_ACCESS_SECRET: "" },
@@ -474,6 +475,10 @@ async function fixture(options = {}) {
     idleSeconds: options.idleSeconds ?? 30,
     sessionMinutes: 5,
     timezone: "America/Los_Angeles",
+    reasoning: {
+      working: Boolean(options.reasoningWorking),
+      state: options.reasoningWorking ? "working" : "idle",
+    },
   };
   await context.addInitScript(installMediaFakes);
   if (options.measure) {
@@ -611,6 +616,7 @@ async function fixture(options = {}) {
   else await page.locator("canvas").waitFor();
   return {
     page,
+    status,
     record,
     start,
     end,
@@ -784,11 +790,15 @@ async function testVoice() {
       });
       await f.page.waitForTimeout(250);
       await f.phase("listening");
+      f.status.reasoning = { working: true, state: "working" };
+      await f.phase("thinking");
+      await f.captured("live");
       await f.page.evaluate(() => {
         window.voiceMock.outputLevel = 0.2;
       });
       await f.phase("speaking");
       await f.captured("live");
+      f.status.reasoning = { working: false, state: "idle" };
       assert.equal(
         await f.page.evaluate(() => window.voiceMock.playCalls),
         1,
@@ -888,7 +898,7 @@ async function testVoice() {
         "Stop never reconnects automatically",
       );
       console.log(
-        "PASS truthful mic badge through listening, speaking, overlap and silence; no invented thinking; capture and heartbeat cleanup",
+        "PASS truthful mic badge through listening, actual thinking, speaking, overlap and silence; capture and heartbeat cleanup",
       );
     } finally {
       await f.close();
@@ -1016,6 +1026,28 @@ async function testVoice() {
       await f.page.waitForTimeout(1200);
       assert.equal(f.record.creates.length, 1);
       console.log("PASS quiet timeout closes session and stays idle");
+    } finally {
+      await f.close();
+    }
+  }
+  {
+    const f = await fixture({ idleSeconds: 1, reasoningWorking: true });
+    try {
+      await f.start.click();
+      await f.connected();
+      await f.phase("thinking");
+      await f.page.waitForTimeout(1600);
+      assert.equal(
+        f.record.stops.length,
+        0,
+        "Actual backend work defers local quiet closure",
+      );
+      f.status.reasoning = { working: false, state: "idle" };
+      await f.cleaned();
+      assert.equal(f.record.creates.length, 1);
+      console.log(
+        "PASS actual reasoning drives thinking and quiet policy resumes afterwards",
+      );
     } finally {
       await f.close();
     }

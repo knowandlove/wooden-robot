@@ -2,13 +2,30 @@ import WebSocket from "ws";
 
 export interface VoiceProviderEvent {
   type: string;
+  event_id?: string;
+  client_event_id?: string;
+  delta?: string;
+  start_ms?: number;
+  end_ms?: number;
+  offset_ms?: number;
+  delegation?: { id: string; target: string };
   usage?: { seconds?: number };
   reason?: unknown;
-  error?: { code?: unknown };
+  error?: { code?: unknown; client_event_id?: string };
+}
+export interface VoiceContextEvent {
+  type:
+    | "session.commentary.append"
+    | "session.thinking.append"
+    | "session.instructions.append";
+  event_id: string;
+  delegation_id: string | null;
+  content: string;
 }
 export interface VoiceConnection {
   closeSession(): void;
   dispose(): void;
+  sendContext?(event: VoiceContextEvent): void;
 }
 export interface VoiceProvider {
   create(input: {
@@ -125,6 +142,11 @@ export class OpenAILiveProvider implements VoiceProvider {
       socket.once("open", () => {
         opened = true;
         resolve({
+          sendContext(event) {
+            if (socket.readyState !== WebSocket.OPEN)
+              throw new Error("Voice control disconnected.");
+            socket.send(JSON.stringify(event));
+          },
           closeSession() {
             if (socket.readyState !== WebSocket.OPEN)
               throw new Error("Voice control disconnected.");
