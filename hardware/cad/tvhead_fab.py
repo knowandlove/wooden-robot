@@ -8,13 +8,14 @@ import frame as f, tvhead as tv
 T=2.54; N=tv.N; BAND=tv.BAND; RODS=tv.RODS; H0=tv.H0
 TAB=(16.0,28.0,T)                         # tabs under each ring drop into slots in the head plate
 FRAME_SCREWS=[(x,y+H0/2) for x,y in f.F['screws']]
+SPARE_TOP=[(x,62.0+H0/2) for x in (-44.0,44.0)]       # spare holes: the camera strip will sit where the top frame screw is now, so that screw moves left or right
 NECK=dict(od=62.0,bore=28.0,h=30.0,pcd=25.0,ang=(90,210,330),ins_d=4.0,ins_h=6.5)   # M3 heat-set inserts, both ends
 def zfront(k): return tv.ZF-tv.FR_T-tv.PITCH*k+T/2          # front face of ring k (k=10 is the cap)
 def piece(k):
     g,w,hh=tv.ring(k/N,solid=(k==N+1))
     tabs=unary_union([sbox(s*TAB[0] if s>0 else s*TAB[1],-TAB[2],s*TAB[1] if s>0 else s*TAB[0],0.3) for s in(-1,1)])
     g=unary_union([g,tabs])
-    if k==1: g=g-unary_union([Point(p).buffer(1.7,resolution=12) for p in FRAME_SCREWS])       # screws on to the screen frame
+    if k==1: g=g-unary_union([Point(p).buffer(1.7,resolution=12) for p in FRAME_SCREWS+SPARE_TOP])       # screws on to the screen frame (+2 spares for the camera frame)
     zc=zfront(k)-T/2
     if abs(zc)<14 and k<=N: g=g-sbox(-15,-5,15,BAND+0.01)                                       # cable gap over the neck bore
     assert g.is_valid and g.geom_type=='Polygon',(k,g.geom_type)

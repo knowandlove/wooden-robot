@@ -220,3 +220,18 @@ Jason decided this in chat with Claude. Software should read this before plannin
 - The body now sits flat on the desk: nothing sticks out underneath.
 - Assembly note: the head's ring stack is screwed together first, then set into the head plate. If a tab near the
   back is tight in its slot, sand it lightly.
+
+### Camera — 5 Dec 2026 (hardware, Claude with Jason)
+
+- The camera on the old parts list (Unistorm Pi Zero camera, CSI ribbon) cannot connect to the Yoga, and no camera
+  was carried into the TV-head design when the Yoga became the hub. Claude missed this; Jason caught it.
+- **Locked (Jason):** a USB camera: the slim Arducam B0441 (62 x 9 mm strip, 5 MP, 69 degree autofocus lens, built-in
+  mic), shown as a small dot above the screen. Jason first ordered the 38 mm Arducam UB0233 and is swapping it,
+  because a 38 mm board cannot hide in the frame border (about 15 mm of solid frame above the screen).
+- The screen frame gets recut layers (a slot for the camera strip, a small hole in the front layer) once the camera
+  arrives and the lens position is measured. The top frame screw moves left or right; head ring 1 now has two spare
+  holes for it (`hardware/cad/tvhead_fab.py`, SPARE_TOP). Head sheets 2-6 are unchanged.
+- **Locked (Jason):** warm lights inside the head. Plan, not yet designed: the SK6812 strip from the parts list on a
+  small USB controller board.
+- Software note: the camera shows up in Windows as an ordinary USB webcam (UVC) with its own microphone. Real
+  capture stays behind the existing pairing gate.
