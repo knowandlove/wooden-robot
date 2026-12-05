@@ -16,6 +16,10 @@ async function startService() {
       PORT: "3100",
       CORE_PORT: "4200",
       ROBOT_DATA_DIR: directory,
+      ROBOT_LOCAL_TOKEN: "",
+      ROBOT_VOICE_ENV_FILE: "",
+      ROBOT_MEMORY_DB: "",
+      ROBOT_REMOTE_ACCESS_FILE: "",
     },
     stdio: ["ignore", "pipe", "pipe", "ipc"],
   });

@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import Face from "../components/Face";
+import OwnerAccess from "../components/OwnerAccess";
 import { useRobot } from "../components/useRobot";
 import { useCaptureStatus } from "../components/useCaptureStatus";
 import MicrophoneStatus from "../components/MicrophoneStatus";
@@ -122,6 +123,9 @@ export default function Home() {
         <aside className="sidebar">
           <span className="eyebrow">YOUR LITTLE COMPANION</span>
           <nav aria-label="Main navigation">
+            <a className="memory-link" href="/memory">
+              ▤ Memory
+            </a>
             {[
               ["home", "⌂", "Overview"],
               ["cartridges", "▱", "Cartridges"],
@@ -149,6 +153,7 @@ export default function Home() {
           </div>
         </aside>
         <main>
+          <OwnerAccess />
           <div className="page-heading">
             <div>
               <span className="eyebrow">A PLACE FOR YOUR ROBOT</span>

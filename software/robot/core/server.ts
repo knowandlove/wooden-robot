@@ -10,12 +10,23 @@ import { VoiceManager, VoiceError } from "./voice";
 import { sameSecret } from "../lib/local-access";
 import { CaptureRegistry } from "./capture";
 import type { CaptureReport } from "../shared/voice-state";
+import { MemoryStore, MemoryError } from "./memory";
 
 const store = new ConfigStore(resolve(process.env.ROBOT_DATA_DIR ?? "data"));
 const robot = new Robot(store.load(), (config) => store.save(config));
 const capture = new CaptureRegistry(
   resolve(process.env.ROBOT_DATA_DIR ?? "data", "capture-state.json"),
 );
+let memory: MemoryStore | null = null;
+if (process.env.ROBOT_LOCAL_TOKEN && process.env.ROBOT_MEMORY_DB) {
+  try {
+    memory = new MemoryStore(process.env.ROBOT_MEMORY_DB);
+  } catch {
+    console.error(
+      "Robot Memory storage is unavailable; other robot functions remain active.",
+    );
+  }
+}
 const voice =
   process.env.ROBOT_LOCAL_TOKEN && process.env.ROBOT_VOICE_ENV_FILE
     ? new VoiceManager({
@@ -55,6 +66,56 @@ const server = createServer(async (req, res) => {
       )
     )
       return json(res, 401, { error: "Local pairing required." });
+    if (
+      url.pathname === "/api/memory" ||
+      url.pathname.startsWith("/api/memory/")
+    ) {
+      if (req.method === "GET" && url.pathname === "/api/memory/status")
+        return json(res, 200, {
+          available: Boolean(memory),
+          shared: true,
+          voiceConnected: false,
+        });
+      if (!process.env.ROBOT_LOCAL_TOKEN || !memory)
+        return json(res, 503, {
+          error: "Memory requires the paired hub and its private database.",
+        });
+      const actor = req.headers["x-robot-session-id"];
+      if (typeof actor !== "string" || !/^[A-Za-z0-9_-]{32}$/.test(actor))
+        return json(res, 401, {
+          error: "A signed-in owner session is required.",
+        });
+      if (req.method === "GET" && url.pathname === "/api/memory/revision")
+        return json(res, 200, { revision: memory.getRevision() });
+      if (
+        req.method === "GET" &&
+        url.pathname.startsWith("/api/memory/records/")
+      )
+        return json(res, 200, {
+          memory: memory.get(
+            decodeURIComponent(
+              url.pathname.slice("/api/memory/records/".length),
+            ),
+          ),
+        });
+      if (req.method === "GET" && url.pathname === "/api/memory")
+        return json(
+          res,
+          200,
+          memory.listPage(url.searchParams.get("query") || "", {
+            limit: 50,
+            offset: Number(url.searchParams.get("offset") || 0),
+            ...(url.searchParams.has("revision")
+              ? { expectedRevision: Number(url.searchParams.get("revision")) }
+              : {}),
+          }),
+        );
+      if (req.method === "POST" && url.pathname === "/api/memory/proposals")
+        return json(res, 200, memory.propose(await body(req), actor));
+      if (req.method === "POST" && url.pathname === "/api/memory/confirm")
+        return json(res, 200, memory.confirm(await body(req), actor));
+      return json(res, 404, { error: "Memory route not found." });
+    }
     if (url.pathname.startsWith("/api/voice/")) {
       if (req.method === "GET" && url.pathname === "/api/voice/capture")
         return json(res, 200, { ...capture.status(), enabled: !!voice });
@@ -231,9 +292,15 @@ const server = createServer(async (req, res) => {
     json(res, 404, { error: "Route not found." });
   } catch (error) {
     if (!res.headersSent)
-      json(res, error instanceof VoiceError ? error.status : 400, {
-        error: error instanceof Error ? error.message : "Invalid request.",
-      });
+      json(
+        res,
+        error instanceof VoiceError || error instanceof MemoryError
+          ? error.status
+          : 400,
+        {
+          error: error instanceof Error ? error.message : "Invalid request.",
+        },
+      );
     else res.end();
   }
 });
@@ -251,6 +318,7 @@ async function stop() {
   force.unref();
   await voice?.shutdown().catch(() => {});
   robot.close();
+  memory?.close();
   server.closeAllConnections();
   server.close(() => process.exit(0));
   setTimeout(() => process.exit(0), 1000).unref();

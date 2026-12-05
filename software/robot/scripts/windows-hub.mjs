@@ -276,6 +276,8 @@ async function main() {
             ROBOT_DATA_DIR: join(stateRoot, "data"),
             ROBOT_LOCAL_TOKEN: localToken,
             ROBOT_VOICE_ENV_FILE: join(stateRoot, "voice.env"),
+            ROBOT_REMOTE_ACCESS_FILE: join(stateRoot, "access.env"),
+            ROBOT_MEMORY_DB: join(stateRoot, "memory", "memory.sqlite3"),
           },
         },
       );

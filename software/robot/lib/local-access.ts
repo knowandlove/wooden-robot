@@ -38,19 +38,24 @@ export function safeLocalRequest(
     return false;
   }
 }
-function sign(value: string) {
+function sign(value: string, audience: string) {
   return createHmac("sha256", process.env.ROBOT_LOCAL_TOKEN || "disabled")
-    .update(`${generation}.${value}`)
+    .update(`${generation}.${audience}.${value}`)
     .digest("base64url");
 }
 export function issueAccess(
   nonce = randomBytes(24).toString("base64url"),
   now = Date.now(),
+  audience = "local",
 ) {
   const value = `${nonce}.${Math.floor(now / 1000) + ACCESS_SECONDS}`;
-  return `${value}.${sign(value)}`;
+  return `${value}.${sign(value, audience)}`;
 }
-export function readAccess(cookie: string | undefined, now = Date.now()) {
+export function readAccess(
+  cookie: string | undefined,
+  now = Date.now(),
+  audience = "local",
+) {
   if (!localAccessRequired() || !cookie || cookie.length > 256) return null;
   const [nonce, expiry, signature, extra] = cookie.split(".");
   if (
@@ -59,14 +64,17 @@ export function readAccess(cookie: string | undefined, now = Date.now()) {
     !/^\d{10,12}$/.test(expiry || "")
   )
     return null;
-  if (!sameSecret(signature, sign(`${nonce}.${expiry}`)) || revoked.has(nonce))
+  if (
+    !sameSecret(signature, sign(`${nonce}.${expiry}`, audience)) ||
+    revoked.has(nonce)
+  )
     return null;
   const remaining = Number(expiry) * 1000 - now;
   return remaining > 0 && remaining <= ACCESS_SECONDS * 1000 + 1000
     ? { nonce, expiry: Number(expiry) * 1000 }
     : null;
 }
-export function revokeAccess(cookie: string | undefined) {
-  const session = readAccess(cookie);
+export function revokeAccess(cookie: string | undefined, audience = "local") {
+  const session = readAccess(cookie, Date.now(), audience);
   if (session) revoked.add(session.nonce);
 }

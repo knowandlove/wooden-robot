@@ -8,6 +8,13 @@ page. Its other hardware controls remain simulated.
 For the Windows 11 Yoga hub and its directly connected face display, follow
 [Windows hub setup](WINDOWS.md). It includes manual testing and per-user login startup.
 
+The separate [Robot Memory page](MEMORY.md) manages shared household facts through
+an exact preview and confirmation. It requires the paired hub and Node **24.18.0+**;
+the SQLite database stays outside the repository at
+`%LOCALAPPDATA%\WoodenRobot\memory\memory.sqlite3`. Its phone sign-in uses the
+approved private Tailscale connection. Voice memory and mem0 imports are not connected
+in this increment; read the setup guide before enabling remote access.
+
 For Pi automatic startup and the current app stress test, follow [Boot setup](BOOT.md).
 
 For the freshly imaged Pi `robot` and its 7-inch display, follow

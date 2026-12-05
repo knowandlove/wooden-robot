@@ -14,6 +14,8 @@
     "test:voice-browser": "node tests/voice-browser.mjs",
     "test:voice-playback-browser": "node tests/voice-playback-browser.mjs",
     "test:local-access": "node tests/local-access.mjs",
+    "test:memory-access": "node tests/memory-access.mjs",
+    "test:memory-browser": "node tests/memory-browser.mjs",
     "test:windows": "node --test scripts/windows-hub.test.mjs",
     "format": "prettier --write app components core shared scripts tests",
     "benchmark:zero": "node scripts/benchmark-zero.mjs",
