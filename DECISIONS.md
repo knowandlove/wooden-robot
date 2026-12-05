@@ -268,22 +268,30 @@ Jason decided this in chat with Claude. Software should read this before plannin
   so it prints without supports; nothing visible from the front changed.
 - **Locked (Jason):** a little black top hat on the camera pod, as modelled: 58 x 50 mm brim, 38 mm tall, brim sticking
   9 mm past the pod's face. Magnetic: one 8 x 3 mm cartridge magnet in the hat, one in the pod top, so hats can be swapped.
-- **Candidate (Claude):** the camera pod, about 100 x 54 x 62 mm and 70 g, chamfered edges. The Facecam slides in from the
-  open back (cable out, warm air out). The lens hole is centred on the robot, so the camera sits off-centre inside with a
-  hollow spare side. A pinhole keeps the camera's light visible. A short lip in front and a leg behind grip the top edge,
-  with a hole for the top frame screw head. Hidden vents underneath; an optional 1/4-inch screw into the camera's thread.
+- **Candidate (Claude), updated 5 Dec from Jason's ruler photos:** the camera pod, 85 x 55 x 62 mm and about 59 g,
+  chamfered edges, now even on both sides because the Facecam's lens turned out to be centred (the earlier off-centre
+  layout with a hollow spare side is dropped). The Facecam slides in from the open back (cable out, warm air out). A
+  3 mm pinhole for its blue status light sits 31.7 mm left of the lens centre and about 6 mm below it. A short lip in
+  front (now flush with the face) and a leg behind grip the top edge, with a hole for the top frame screw head. Hidden
+  vents underneath. A printed black 1/4-20 thumbscrew (18 mm fluted knob, 2 g) goes up through a slot in the floor into
+  the camera's tripod thread; the slot allows 4 mm either way. Prints face down; only the back leg needs a support
+  (build plate only). A 20-minute fit test (the pod's front 11.5 mm) is offered first. Files held until sign-off.
 - **Software note (for Codex):** the Facecam is a standard UVC webcam on Windows, plugged straight into a USB 3 port on
   the Yoga. No microphone; the Yoga's own mics stay in use. Fixed focus, sharpest from 30 to 120 cm. Real capture stays
   behind the pairing gate.
 - **Locked (Jason):** microphones: test the Yoga's own two front mics first (GPT-Live already uses them). If they struggle
   across the kitchen, add his RØDE VideoMicro tucked into the camera pod beside the lens (pod gets wider, no red shock
   mount), cabled down the neck to the Yoga's side headset jack through a TRS-to-TRRS adapter such as the RØDE SC4.
-- **To measure before the pod's print file:** the Facecam body (spec says 79 x 48 x 58 mm), where its lens and its light
-  sit on the front, and where its 1/4-inch thread is with the monitor mount removed.
+- **Measured (from Jason's three ruler photos, 5 Dec):** Facecam body per Elgato, W 79 x H 48 x D 58 mm. Lens centred
+  left-right (within about 1 mm); taken as centred top-bottom. Blue status light (Elgato calls it the status LED, on the
+  left edge of the front): 31.7 mm left of centre, about 6 mm below the lens centre, give or take 3 mm (least certain).
+  1/4-inch thread: centred left-right, 32.5 mm behind the front, give or take 2.5. The photos have strong perspective,
+  so positions were measured against the camera's own outline and corrected for perspective (the round pad around
+  the thread comes out round, which checks the correction).
 - Stability: the Yoga weighs 0.6 kg (Lenovo spec); with the pod and camera on top the robot is about 1.26 kg. About 2.6 N
   of push on the top edge of the screen could tip it back. Normal taps are well under that.
-- Jason asked for concept renders before signing off (5 Dec). The stand's print file exists but is held; the pod's
-  print file waits for the camera measurements.
+- Jason asked for concept renders before signing off (5 Dec). The neck and hat files were sent after sign-off; the pod,
+  its fit test and the thumbscrew are ready and held until he signs off the updated pod.
 
 ### Parts arrived — 5 Dec 2026 (hardware, Claude)
 
@@ -291,7 +299,7 @@ Jason decided this in chat with Claude. Software should read this before plannin
 - NFC plan for the Yoga hub: the reader stays in UART mode (both mode switches off, its default) and plugs into the Yoga
   through a USB-to-TTL serial adapter (CP2102 or similar, to buy), wired VCC, GND, TX to RX, RX to TX. It sits in the
   collar's reader pocket; its wires run through the pocket's channel to the cable drop and out the back tunnel.
-  The pocket was cut for the maker's 42.7 x 40.4 mm; Jason measures the board before it goes in.
+  The pocket was cut for the maker's 42.7 x 40.4 mm. Jason checked it: the board fits the collar pieces perfectly (5 Dec).
 - **Software note (for Codex):** on Windows the reader appears as a COM port; the PN532 talks at 115200 baud in UART mode.
   This replaces the I2C plan in CONTRACT.md, which was written for the Pi.
 

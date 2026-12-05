@@ -154,8 +154,14 @@ def clip():
             body = body + (st + pin).translate([0, 0, wp2])
     return body
 
-FC = dict(w=79.0, h=48.0, d=58.0, r=6.0, lens_u=-7.5, ring_d=34.0, glass_d=21.0, front=4.0, kg=0.096 + 0.045,
-          led=(-33.0, 0.0))                # lens and light positions are estimates from photos [MEASURE]
+FC = dict(w=79.0, h=48.0, d=58.0, r=6.0, lens_u=0.0, ring_d=34.0, glass_d=21.0, front=4.0, kg=0.096 + 0.045,
+          led=(-31.7, -6.0), screw=(0.0, 32.5), screw_tol=4.0)
+# Measured from Jason's three ruler photos (5 Dec), using the camera's own outline as the scale (the photos have strong
+# perspective, so the ruler only checks it): lens centred left-right (within about 1 mm; it is not off to one side) and
+# taken as centred top-bottom. Blue status light (Elgato: "status LED", left edge of the front): 31.7 mm left of centre,
+# about 6 mm below the lens centre (+-3 mm, the least certain number). 1/4-inch thread: centred left-right, 32.5 mm
+# behind the front (+-2.5), checked two ways (side photo, and the bottom photo corrected for perspective, where the
+# round pad also comes out round). The floor gets a slot so +-4 mm of thread position still lines up.
 # Elgato Facecam (original): W 79 x H 48 x D 58 mm, 96 g without mount (Elgato spec). Its monitor clip is drawn roughly.
 def facecam():
     top = FH + 0.2; pl = 4.0; cy = top + pl + FC['h']/2
@@ -169,8 +175,11 @@ def facecam():
     return dict(body=body, ring=ring, glass=glass, mount=plate + lip + leg, led=led)
 
 # ---------------- camera pod: the Facecam worked into the design ----------------
-POD = dict(cl=0.4, wall=2.4, floor=3.0, top=3.0, bezel=2.54, lens_d=36.0, led_d=2.6, front=2.74, r=8.0, ch=1.2,
-           lip=6.0, leg=18.0, leg_t=2.6, rib=0.4)
+POD = dict(cl=0.5, wall=2.4, floor=3.0, top=3.0, bezel=2.54, lens_d=36.0, led_d=3.0, front=2.74, r=8.0, ch=1.2,
+           lip=6.0, leg=18.0, leg_t=2.6, rib=0.4, slot_r=3.4)
+# Printed face down (front on the bed): walls rise straight, the open back is the top. Only the back leg needs a
+# support (build plate only); its hidden face rests against the case back. The lip is flush with the face so it
+# starts on the bed.
 def pod_frame():
     """Where the Facecam sits in the pod (frame-local). Lens centred on the robot (u = 0), so the body sits to one side."""
     P_ = POD; c = P_['cl']; v0 = FH + 0.2; vb = v0 + P_['floor'] + c; vt = vb + FC['h'] + c; v1 = vt + P_['top']
@@ -184,14 +193,16 @@ def pod():
     face = M.extrude(rrect(W - 2*ch, H - 2*ch, P_['r'] - ch), 0.01)
     shell = M.hull(M.compose([core, face.translate([0, vc, G['wf'] - 0.01]), face.translate([0, vc, G['wback']])]))   # chamfered edges
     cav = M.extrude(rrect(FC['w'] + 2*c, FC['h'] + 2*c, FC['r']), G['wcam'] - G['wback'] + 0.6).translate([G['uc'], G['vb'] + FC['h']/2, G['wback'] - 0.6])
+    body = shell - cav
     side = G['uc'] - FC['w']/2 - c                                                                            # left edge of the camera bay
-    void = lbox(-G['half'] + P_['wall'], side - 2.0, G['vb'] - c, G['vt'], G['wback'] - 0.6, G['wcam'])         # hollow the spare side, 2 mm divider
-    body = shell - cav - void
+    if side - 2.0 - (-G['half'] + P_['wall']) > 1.0:                                                          # only if the lens were off-centre
+        body = body - lbox(-G['half'] + P_['wall'], side - 2.0, G['vb'] - c, G['vt'], G['wback'] - 0.6, G['wcam'])
     lens = M.cylinder(P_['bezel'] + 1, P_['lens_d']/2, P_['lens_d']/2, 96).translate([0, G['lens_v'], G['wcam'] - 0.5])
     cone = M.cylinder(1.0, P_['lens_d']/2, P_['lens_d']/2 + 1.0, 96).translate([0, G['lens_v'], G['wf'] - 0.999])
-    led = M.cylinder(P_['bezel'] + 1, P_['led_d']/2, P_['led_d']/2, 24).translate([G['uc'] + FC['led'][0], G['lens_v'] + FC['led'][1], G['wcam'] - 0.5])
+    led = M.cylinder(P_['bezel'] + 1, P_['led_d']/2, P_['led_d']/2, 32).translate([G['uc'] + FC['led'][0], G['lens_v'] + FC['led'][1], G['wcam'] - 0.5])
     body = body - lens - cone - led
-    lip = lbox(-40, 40, G['v0'] - P_['lip'], G['v0'] + 0.5, 0.2, G['wf'] - 0.4)
+    lb, lt = G['v0'] - P_['lip'], G['v0'] + ch + 0.1                       # lip flush with the face, 0.8 mm chamfer on its bottom front edge
+    lip = M.hull(M.compose([lbox(-40, 40, lb + 0.8, lt, 0.2, G['wf']), lbox(-40, 40, lb, lt, 0.2, G['wf'] - 0.8)]))
     wl = -(FT + 0.2)
     leg = lbox(-30, 30, G['v0'] - P_['leg'], G['v0'] + 0.5, wl - P_['leg_t'], wl)
     ribs = [lbox(su*18 - 1, su*18 + 1, G['v0'] - P_['leg'] + 2, G['v0'] - 2, wl, wl + P_['rib']) for su in (-1, 1)]
@@ -201,8 +212,57 @@ def pod():
     body = body - M.batch_boolean(vents, m3.OpType.Add)                                                       # hidden vents under the back
     hatc = hat_center()                                                                                          # magnet for the top hat
     body = body - lbox_cyl_v(hatc[0], G['v1'] - (HAT['mag_t'] - 0.6), G['v1'] + 0.01, hatc[2], HAT['mag_d']/2)
-    body = body - lbox(G['uc'] - 3.3, G['uc'] + 3.3, G['v0'] - 0.1, G['vb'] + 0.1, G['wcam'] - FC['d']/2 - 3.3, G['wcam'] - FC['d']/2 + 3.3)
+    us, ws = G['uc'] + FC['screw'][0], G['wcam'] - FC['screw'][1]; t_ = FC['screw_tol']   # slot for the thumbscrew, along the depth
+    body = body - M.hull(M.compose([lbox_cyl_v(us, G['v0'] - 0.1, G['vb'] + 0.1, w, P_['slot_r']) for w in (ws - t_, ws + t_)]))
     return body
+
+# ---------------- thumbscrew: printed 1/4-20 into the Facecam's brass thread, fluted black knob ----------------
+TS = dict(P=25.4/20, dmaj=6.15, depth=0.65, crest=0.16, L=7.0, kd=18.0, kh=6.0, flutes=24)
+# 1/4-20 is the standard camera thread (6.35 mm, 20 turns per inch). Printed 0.2 mm under size so it turns into the
+# brass insert. Length past the knob: 3 mm through the pod floor + 4 mm into the camera (inserts are 5-6 mm deep).
+def ts_section():
+    P = TS['P']; Rj = TS['dmaj']/2; Rn = Rj - TS['depth']; fl = TS['depth']*math.tan(math.radians(30)); cr = TS['crest']
+    root = P - cr - 2*fl; pts = []
+    for i in range(96):
+        th = 2*math.pi*i/96; u = (-P*th/(2*math.pi)) % P
+        if u < cr: r = Rj
+        elif u < cr + fl: r = Rj - TS['depth']*(u - cr)/fl
+        elif u < cr + fl + root: r = Rn
+        else: r = Rn + TS['depth']*(u - cr - fl - root)/fl
+        pts.append((r*math.cos(th), r*math.sin(th)))
+    return CS([pts])
+def thumbscrew():
+    """Print orientation: knob on the bed, thread up. Right-hand thread (positive twist = counter-clockwise going up)."""
+    P = TS['P']; Rj = TS['dmaj']/2; Rn = Rj - TS['depth']; L = TS['L']; kh = TS['kh']; r = TS['kd']/2
+    thr = M.extrude(ts_section(), L, int(round(L/0.1)), 360.0*L/P)
+    tip = M.cylinder(L - 0.6, Rj + 0.05, Rj + 0.05, 64) + M.cylinder(0.6, Rj + 0.05, Rn - 0.1, 64).translate([0, 0, L - 0.6])
+    thr = (thr ^ tip).translate([0, 0, kh - 0.01])
+    fillet = M.cylinder(0.5, 3.3, Rn, 64).translate([0, 0, kh - 0.01])                 # stays inside the 6.8 mm slot
+    knob = (M.cylinder(0.8, r - 0.8, r, 128) + M.cylinder(kh - 1.3, r, r, 128).translate([0, 0, 0.8])
+            + M.cylinder(0.5, r, r - 0.5, 128).translate([0, 0, kh - 0.5]))
+    n = TS['flutes']
+    fl = [M.cylinder(kh + 0.4, 0.75, 0.75, 16).translate([(r + 0.25)*math.cos(2*math.pi*i/n), (r + 0.25)*math.sin(2*math.pi*i/n), -0.2]) for i in range(n)]
+    return knob - M.batch_boolean(fl, m3.OpType.Add) + fillet + thr
+def screw_placed():
+    """Review only: knob against the floor's underside, thread up through the slot into the camera (frame-local)."""
+    G = pod_frame(); R = np.array([[1, 0, 0, G['uc'] + FC['screw'][0]], [0, 0, 1, G['v0'] - TS['kh']], [0, -1, 0, G['wcam'] - FC['screw'][1]]], dtype=float)
+    return thumbscrew().transform(R)
+def pod_fit_test():
+    """Front 11.5 mm of the pod: lens hole, light hole, lip and the start of the camera bay. About 20 minutes."""
+    G = pod_frame(); return pod() ^ lbox(-60, 60, G['v0'] - 30, G['v1'] + 5, G['wf'] - 11.5, G['wf'] + 1)
+def face_down(man):                                  # print orientation: 180 degrees about v, front face on the bed
+    m = man.transform(np.array([[-1, 0, 0, 0], [0, 1, 0, 0], [0, 0, -1, 0]], dtype=float)); b = m.bounding_box()
+    return m.translate([-b[0], -b[1], -b[2]])
+def overhang_mm2(t, z_min=0.3, cosmax=-0.72):       # 45 degree chamfers print fine, so they are not counted         # downward-facing area above the bed (needs support beyond ~45 degrees)
+    n = t.face_normals; zc = t.triangles_center[:, 2]; sel = (n[:, 2] < cosmax) & (zc > z_min)
+    return round(float(t.area_faces[sel].sum()), 1)
+def export_pod(out='/home/claude/robot/fab/pod-held'):
+    """Camera pod (face down), the 20-minute fit test (face down) and the thumbscrew. Held until Jason signs off."""
+    os.makedirs(out, exist_ok=True); res = {}
+    for name, man in (('robot-camera-pod', face_down(pod())), ('pod-fit-test', face_down(pod_fit_test())), ('pod-thumbscrew', thumbscrew())):
+        t = tm(man, world=False); assert t.is_watertight, name; t.export(f'{out}/{name}.stl')
+        res[name] = dict(mm=t.extents.round(1).tolist(), g=round(t.volume*1.24e-3, 1), overhang_mm2=overhang_mm2(t))
+    return res
 # ---------------- top hat (Jason, 5 Dec): magnetic, sits on the pod ----------------
 HAT = dict(brim=(58.0, 50.0), brim_t=2.4, crown_r=(16.0, 17.6), h=38.0, band_h=7.0, band_out=0.8, mag_d=8.3, mag_t=3.2)
 # magnets: Jason's 8 x 3 mm cartridge magnets. One sits in the pod top (2.6 mm deep, so it stands 0.6 mm proud and
@@ -438,10 +498,11 @@ def payload_back():
     global POD_G
     P0 = pod(); POD_G = round(P0.volume()*1.24e-3*0.9); D['pod'] = h.pack(tm(P0, world=False))
     for k, v in facecam_in_pod().items(): D['fc_' + k] = h.pack(tm(v, world=False))
+    D['screw'] = h.pack(tm(screw_placed(), world=False))
     setup_back(); S = stand_back(); info = back_checks(S); info['pod_g'] = POD_G
     HT = tophat(); D['hat'] = h.pack(tm(HT, world=False)); info['hat_g'] = round(tophat(local=False).volume()*1.24e-3*0.5)
     info['hat_mm'] = [HAT['brim'][0], HAT['brim'][1], HAT['h']]
-    hb = HT.bounding_box(); info['height_with_hat_mm'] = round(max(L2W(0, hb[4], hb[2])[1], L2W(0, hb[4], hb[5])[1]), 1)
+    Vh = np.array(HT.to_mesh().vert_properties)[:, :3]; info['height_with_hat_mm'] = round(float((Y_O + Vh[:, 1]*c + Vh[:, 2]*s).max()), 1)
     G = pod_frame(); info['pod_mm'] = [round(2*G['half']), round(G['v1'] - G['v0']), round(G['wf'] - G['wback'])]
     D['stand'] = h.pack(tm(S))
     meta = dict(th=th, YO=round(Y_O, 2), ZO=round(Z_O, 2), FH=FH, FT=FT, n=len(h.STACK), scr=[0, FH/2, 0.25], win=list(f.F['win'][:2]),
@@ -456,7 +517,7 @@ def export_back(S, out='/home/claude/robot/fab/stand2-held'):
     return t_.extents.round(1).tolist(), h_.extents.round(1).tolist()
 
 if __name__ == '__main__' and os.environ.get('STAND') == 'back':
-    D, meta, S = payload_back(); print(meta['info']); print('stl', export_back(S))
+    D, meta, S = payload_back(); print(meta['info']); print('stl', export_back(S)); print('pod', export_pod())
     os.makedirs('/home/claude/robot/stand2', exist_ok=True)
     json.dump(dict(meta=meta, parts=D), open('/home/claude/robot/stand2/parts.json', 'w'))
     print('payload MB', round(sum(len(v) for v in D.values())/1e6, 2))
