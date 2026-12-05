@@ -144,7 +144,8 @@ or server environment variables, never source, cartridge JSON, UI forms, browser
 storage, `NEXT_PUBLIC_*`, or committed `.env` files. Home Assistant remains simulated.
 
 The [bounded reasoning worker](REASONING.md) is disabled until explicitly enabled
-with a dedicated project key. It adds a separate adjustable $0.25/day allowance,
+with the existing voice key in the shared OpenAI project. It adds a separate
+adjustable $0.25/day allowance,
 keeps the voice minutes cap, and does not add tools or saved memory. Its tests use
 mock providers; enabling it does not imply that real conversation quality has
 already been verified.
