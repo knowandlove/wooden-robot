@@ -65,7 +65,7 @@ def stand():
     return body
 
 # ---------------- stand v2: the neck joins the BACK of the screen case (Jason, 5 Dec) ----------------
-BACK = dict(neck_r=31.0, vis=25.0, trim=25.0, v_mid=8.0, plate_t=6.0, plate_u=25.0, plate_top=22.0, plate_bot=-9.5,
+BACK = dict(neck_r=31.0, vis=25.0, trim=25.0, v_mid=8.0, plate_t=6.0, plate_u=20.0, plate_top=22.0, plate_bot=-9.5,
             ledge_u=18.0, ledge_d=7.7, ledge_lip=1.5, relief_v=14.0, relief_d=2.1,
             slot=3.6, head=8.4, web=2.5, head_h=3.2, drop=7.0, top_dy=12.0, bore_z=-10.0, bore_r=14.0, chan_u=12.0)
 SCREW_V = FH/2 - 62.0                    # the case's bottom middle screw sits 8.5 mm up the back from the bottom edge
@@ -83,7 +83,10 @@ def stand_back():
     foot = (M.cylinder(0.6, R - 0.6, R, 160) + M.cylinder(FOOT['t'] - 0.6, R, R, 160).translate([0, 0, 0.6])).translate([0, 0, DECK_TOP])
     ytop = Y_O + B['top_dy']
     col = M.cylinder(ytop - DECK_TOP - FOOT['t'] + 0.01, B['neck_r'], B['neck_r'], 160).translate([0, 0, DECK_TOP + FOOT['t'] - 0.01])
-    plate = P(lbox(-B['plate_u'], B['plate_u'], B['plate_bot'], B['plate_top'], wb, wp))
+    # plate and shelf narrow toward the bottom (45 degree sides) so nothing overhangs the round column when printed
+    trap = M.extrude(CS([[(-9, -40), (9, -40), (9, B['plate_bot'] - 0.1), (B['plate_u'], B['plate_bot'] + 11.4), (B['plate_u'], 60),
+                          (-B['plate_u'], 60), (-B['plate_u'], B['plate_bot'] + 11.4), (-9, B['plate_bot'] - 0.1)]]), 80).translate([0, 0, -60])
+    plate = P(lbox(-B['plate_u'], B['plate_u'], B['plate_bot'], B['plate_top'], wb, wp) ^ trap)
     body = (col + plate) - P(lbox(-120, 120, -200, 300, wp, 200))                       # nothing in front of the case's back
     body = body - P(lbox(-B['plate_u'] - 1, B['plate_u'] + 1, B['relief_v'], B['plate_top'] + 1, wp - B['relief_d'], wp + 0.1))  # clear of the display board
     # keyhole for the bottom middle screw: head drops in at the top, slides down behind a thin web
@@ -93,8 +96,8 @@ def stand_back():
     pocket = P(M.hull(M.compose([M.cylinder(B['head_h'], B['head']/2, B['head']/2, 32).translate([0, v, wp - B['web'] - B['head_h']]) for v in (vh, ve)])))
     body = body - slot - entry - pocket
     # hidden shelf under the back of the bottom edge, 45 degree underside so it prints without supports
-    ledge = P(lprism([(wp - 1.5, 0.0), (wp + B['ledge_d'], 0.0), (wp + B['ledge_d'], -B['ledge_lip']), (wp, -B['ledge_lip'] - B['ledge_d']),
-                      (wp - 1.5, -B['ledge_lip'] - B['ledge_d'])], -B['ledge_u'], B['ledge_u']))      # overlaps 1.5 mm into the plate
+    ledge = P(lprism([(wp - 1.5, 0.0), (wp + B['ledge_d'], 0.0), (wp + B['ledge_d'], -B['ledge_lip']),
+                      (wp - 1.5, -B['ledge_lip'] - B['ledge_d'] - 1.5)], -B['ledge_u'], B['ledge_u']) ^ trap)  # reaches 1.5 mm into the plate
     body = body + ledge + foot
     body = body - M.cylinder(300, B['bore_r'], B['bore_r'], 96).translate([0, -B['bore_z'], DECK_TOP - 1])        # cable hole
     # cable channel: from just behind the plate down into the cable hole
@@ -166,7 +169,7 @@ def facecam():
     return dict(body=body, ring=ring, glass=glass, mount=plate + lip + leg, led=led)
 
 # ---------------- camera pod: the Facecam worked into the design ----------------
-POD = dict(cl=0.4, wall=2.4, floor=3.0, top=2.4, bezel=2.54, lens_d=36.0, led_d=2.6, front=2.74, r=8.0, ch=1.2,
+POD = dict(cl=0.4, wall=2.4, floor=3.0, top=3.0, bezel=2.54, lens_d=36.0, led_d=2.6, front=2.74, r=8.0, ch=1.2,
            lip=6.0, leg=18.0, leg_t=2.6, rib=0.4)
 def pod_frame():
     """Where the Facecam sits in the pod (frame-local). Lens centred on the robot (u = 0), so the body sits to one side."""
@@ -196,9 +199,34 @@ def pod():
     body = body - M.cylinder(P_['leg_t'] + 1, 4.0, 4.0, 40).translate([0, 62.0 + FH/2, wl - P_['leg_t'] - 0.5])   # top frame screw head
     vents = [lbox(u - 2, u + 2, G['v0'] - 0.1, G['vb'] + 0.1, G['wback'] + 8, wl - 6) for u in (-24, -12, 12, 24)]
     body = body - M.batch_boolean(vents, m3.OpType.Add)                                                       # hidden vents under the back
-    screw = M.cylinder(P_['floor'] + 1, 3.3, 3.3, 32).translate([G['uc'], G['wcam'] - FC['d']/2, 0])          # 1/4" screw, optional [MEASURE]
+    hatc = hat_center()                                                                                          # magnet for the top hat
+    body = body - lbox_cyl_v(hatc[0], G['v1'] - (HAT['mag_t'] - 0.6), G['v1'] + 0.01, hatc[2], HAT['mag_d']/2)
     body = body - lbox(G['uc'] - 3.3, G['uc'] + 3.3, G['v0'] - 0.1, G['vb'] + 0.1, G['wcam'] - FC['d']/2 - 3.3, G['wcam'] - FC['d']/2 + 3.3)
     return body
+# ---------------- top hat (Jason, 5 Dec): magnetic, sits on the pod ----------------
+HAT = dict(brim=(58.0, 50.0), brim_t=2.4, crown_r=(16.0, 17.6), h=38.0, band_h=7.0, band_out=0.8, mag_d=8.3, mag_t=3.2)
+# magnets: Jason's 8 x 3 mm cartridge magnets. One sits in the pod top (2.6 mm deep, so it stands 0.6 mm proud and
+# locates the hat); the other sits in the hat, with room under it for the pod magnet's proud 0.6 mm.
+HAT_OVER = 9.0                                  # brim sticks out this far past the pod's face, like a hat brim over a forehead
+def hat_center():
+    G = pod_frame(); return (0.0, G['v1'], G['wf'] + HAT_OVER - HAT['brim'][1]/2)
+def lbox_cyl_v(u, v0, v1, w, r):               # frame-local cylinder along v
+    return M.cylinder(v1 - v0, r, r, 40).rotate([90, 0, 0]).translate([u, v1, w])     # rotate +Z onto -v, then top at v1
+def tophat(local=True):
+    """Built along +Z (print orientation, brim on the bed). With local=True it is placed on the pod (frame-local)."""
+    H_ = HAT; bx, by = H_['brim']
+    brim = M.extrude(CS.circle(1.0, 96).scale([bx/2, by/2]), H_['brim_t'] - 0.8)
+    brim = brim + M.extrude(CS.circle(1.0, 96).scale([bx/2 - 0.8, by/2 - 0.8]), 0.8).translate([0, 0, H_['brim_t'] - 0.8])   # softened top edge
+    crown = M.cylinder(H_['h'] - H_['brim_t'] + 0.01, H_['crown_r'][0], H_['crown_r'][1], 96).translate([0, 0, H_['brim_t'] - 0.01])
+    rb = H_['crown_r'][0] + H_['band_out']
+    band = M.cylinder(H_['band_h'], rb, rb + 0.15, 96).translate([0, 0, H_['brim_t'] - 0.01])
+    hat = brim + crown + band
+    hat = hat - M.cylinder(H_['mag_t'] + 0.6 + 0.01, H_['mag_d']/2, H_['mag_d']/2, 40).translate([0, 0, -0.01])         # magnet pocket underneath
+    if not local: return hat
+    c_ = hat_center()                                                       # Z (hat up) -> +v, X -> u, Y -> -w
+    R = np.array([[1, 0, 0, c_[0]], [0, 0, 1, c_[1]], [0, -1, 0, c_[2]]], dtype=float)
+    return hat.transform(R)
+
 def facecam_in_pod():
     G = pod_frame(); cy = G['lens_v']
     body = M.extrude(rrect(FC['w'], FC['h'], FC['r']), FC['d']).translate([G['uc'], G['vb'] + FC['h']/2, G['wcam'] - FC['d']])
@@ -411,6 +439,9 @@ def payload_back():
     P0 = pod(); POD_G = round(P0.volume()*1.24e-3*0.9); D['pod'] = h.pack(tm(P0, world=False))
     for k, v in facecam_in_pod().items(): D['fc_' + k] = h.pack(tm(v, world=False))
     setup_back(); S = stand_back(); info = back_checks(S); info['pod_g'] = POD_G
+    HT = tophat(); D['hat'] = h.pack(tm(HT, world=False)); info['hat_g'] = round(tophat(local=False).volume()*1.24e-3*0.5)
+    info['hat_mm'] = [HAT['brim'][0], HAT['brim'][1], HAT['h']]
+    hb = HT.bounding_box(); info['height_with_hat_mm'] = round(max(L2W(0, hb[4], hb[2])[1], L2W(0, hb[4], hb[5])[1]), 1)
     G = pod_frame(); info['pod_mm'] = [round(2*G['half']), round(G['v1'] - G['v0']), round(G['wf'] - G['wback'])]
     D['stand'] = h.pack(tm(S))
     meta = dict(th=th, YO=round(Y_O, 2), ZO=round(Z_O, 2), FH=FH, FT=FT, n=len(h.STACK), scr=[0, FH/2, 0.25], win=list(f.F['win'][:2]),
@@ -418,10 +449,11 @@ def payload_back():
     return D, meta, S
 
 def export_back(S, out='/home/claude/robot/fab/stand2-held'):
-    """Print file for the behind-the-screen neck. Held until Jason signs off."""
+    """Print files for the behind-the-screen neck and the top hat. Held until Jason signs off."""
     os.makedirs(out, exist_ok=True)
     t_ = tm(S, world=False); t_.apply_translation([0, 0, -DECK_TOP]); assert t_.is_watertight; t_.export(f'{out}/stand2-neck.stl')
-    return t_.extents.round(1).tolist()
+    h_ = tm(tophat(local=False), world=False); assert h_.is_watertight; h_.export(f'{out}/stand2-top-hat.stl')
+    return t_.extents.round(1).tolist(), h_.extents.round(1).tolist()
 
 if __name__ == '__main__' and os.environ.get('STAND') == 'back':
     D, meta, S = payload_back(); print(meta['info']); print('stl', export_back(S))

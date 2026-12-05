@@ -263,6 +263,11 @@ Jason decided this in chat with Claude. Software should read this before plannin
   edge, 5 mm back from the face. The plate steps back above the keeper border so it cannot press on the display board.
   A 28 mm cable hole runs down the column, centred on the collar's cable drop, with a channel at the top so cables drop
   in from behind the screen. The earlier slot-style stand (screen dropped into the neck top) is superseded.
+- **Signed off (Jason, 5 Dec):** the behind-the-screen neck and a little top hat; print files sent (`robot-neck.stl`,
+  `robot-top-hat.stl`). After sign-off the neck's back plate and shelf were narrowed toward the bottom (45 degree sides)
+  so it prints without supports; nothing visible from the front changed.
+- **Locked (Jason):** a little black top hat on the camera pod, as modelled: 58 x 50 mm brim, 38 mm tall, brim sticking
+  9 mm past the pod's face. Magnetic: one 8 x 3 mm cartridge magnet in the hat, one in the pod top, so hats can be swapped.
 - **Candidate (Claude):** the camera pod, about 100 x 54 x 62 mm and 70 g, chamfered edges. The Facecam slides in from the
   open back (cable out, warm air out). The lens hole is centred on the robot, so the camera sits off-centre inside with a
   hollow spare side. A pinhole keeps the camera's light visible. A short lip in front and a leg behind grip the top edge,
@@ -279,3 +284,14 @@ Jason decided this in chat with Claude. Software should read this before plannin
   of push on the top edge of the screen could tip it back. Normal taps are well under that.
 - Jason asked for concept renders before signing off (5 Dec). The stand's print file exists but is held; the pod's
   print file waits for the camera measurements.
+
+### Parts arrived — 5 Dec 2026 (hardware, Claude)
+
+- The flat HDMI cord and the PN532 NFC reader (V3 board) arrived.
+- NFC plan for the Yoga hub: the reader stays in UART mode (both mode switches off, its default) and plugs into the Yoga
+  through a USB-to-TTL serial adapter (CP2102 or similar, to buy), wired VCC, GND, TX to RX, RX to TX. It sits in the
+  collar's reader pocket; its wires run through the pocket's channel to the cable drop and out the back tunnel.
+  The pocket was cut for the maker's 42.7 x 40.4 mm; Jason measures the board before it goes in.
+- **Software note (for Codex):** on Windows the reader appears as a COM port; the PN532 talks at 115200 baud in UART mode.
+  This replaces the I2C plan in CONTRACT.md, which was written for the Pi.
+
