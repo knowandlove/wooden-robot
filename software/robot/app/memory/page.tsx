@@ -308,6 +308,7 @@ export default function MemoryPage() {
     <main className="memory-app">
       <nav className="memory-nav" aria-label="Robot navigation">
         <a href="/">← Robot controls</a>
+        <a href="/talk">Talk</a>
         <a href="/memory" aria-current="page">
           Memory
         </a>

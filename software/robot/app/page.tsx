@@ -126,6 +126,9 @@ export default function Home() {
             <a className="memory-link" href="/memory">
               ▤ Memory
             </a>
+            <a className="memory-link" href="/talk">
+              ◌ Talk through your phone
+            </a>
             {[
               ["home", "⌂", "Overview"],
               ["cartridges", "▱", "Cartridges"],

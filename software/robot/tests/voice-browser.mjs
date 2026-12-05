@@ -1,12 +1,14 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { chromium } from "playwright";
-import { mkdir, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import { tmpdir } from "node:os";
 
 // All media, WebRTC, and API traffic is fake. The managed server renders the
 // production page only; no core is started and no provider key file is loaded.
-const testPort = process.env.VOICE_TEST_PORT || "3110";
+const phoneMode = process.argv.includes("--phone");
+const testPort = process.env.VOICE_TEST_PORT || (phoneMode ? "3112" : "3110");
 const base = process.env.TEST_BASE_URL || `http://127.0.0.1:${testPort}`;
 let service;
 let browser;
@@ -74,6 +76,11 @@ function installMediaFakes() {
     stoppedInputTracks: 0,
     contextsCreated: 0,
     contextsClosed: 0,
+    contexts: [],
+    deferSessionClose: false,
+    wakeRequests: 0,
+    wakeReleases: 0,
+    wakeLocks: [],
     peersCreated: 0,
     peersClosed: 0,
     channelNames: [],
@@ -88,6 +95,26 @@ function installMediaFakes() {
     target.dispatchEvent(event);
     target[`on${type}`]?.(event);
   }
+  Object.defineProperty(navigator, "wakeLock", {
+    configurable: true,
+    value: {
+      async request(type) {
+        if (type !== "screen")
+          throw new Error("Only a screen wake lock is expected.");
+        mock.wakeRequests++;
+        const lock = new EventTarget();
+        lock.released = false;
+        lock.release = async () => {
+          if (lock.released) return;
+          lock.released = true;
+          mock.wakeReleases++;
+          emit(lock, "release");
+        };
+        mock.wakeLocks.push(lock);
+        return lock;
+      },
+    },
+  });
   class Track extends EventTarget {
     constructor(side) {
       super();
@@ -217,6 +244,7 @@ function installMediaFakes() {
     constructor() {
       super();
       mock.contextsCreated++;
+      mock.contexts.push(this);
       this.state = "suspended";
       this.destination = new AudioNode();
     }
@@ -260,7 +288,7 @@ function installMediaFakes() {
     send(value) {
       const event = JSON.parse(value);
       mock.sentEvents.push(event);
-      if (event.type === "session.close") {
+      if (event.type === "session.close" && !mock.deferSessionClose) {
         setTimeout(
           () =>
             emit(this, "message", {
@@ -445,9 +473,12 @@ function installMediaFakes() {
 
 async function fixture(options = {}) {
   const context = await browser.newContext({
-    viewport: { width: 1024, height: 600 },
+    viewport: options.viewport ?? { width: 1024, height: 600 },
   });
   const record = {
+    authenticated: options.signedIn ?? true,
+    signIns: [],
+    deniedPaths: [],
     creates: [],
     stops: [],
     heartbeats: [],
@@ -470,6 +501,10 @@ async function fixture(options = {}) {
   let releaseCreate;
   const gate = options.delayCreate
     ? new Promise((resolve) => (releaseCreate = resolve))
+    : Promise.resolve();
+  let releaseStop;
+  const stopGate = options.delayStop
+    ? new Promise((resolve) => (releaseStop = resolve))
     : Promise.resolve();
   const status = {
     configured: true,
@@ -509,11 +544,29 @@ async function fixture(options = {}) {
       return;
     }
     if (!url.pathname.startsWith("/api/")) return route.continue();
+    if (url.pathname !== "/api/local-access" && !record.authenticated) {
+      record.deniedPaths.push(url.pathname);
+      await route.fulfill({
+        status: 401,
+        contentType: "application/json",
+        body: JSON.stringify({ error: "Owner sign-in required." }),
+      });
+      return;
+    }
     let value;
     let code = 200;
     switch (url.pathname) {
       case "/api/local-access":
-        value = { required: false, authenticated: true };
+        if (request.method() === "POST") {
+          record.signIns.push(request.postDataJSON());
+          assert.deepEqual(request.postDataJSON(), { signIn: true });
+          record.authenticated = true;
+        } else if (request.method() === "DELETE") record.authenticated = false;
+        value = {
+          required: Boolean(options.requireAuth || options.remoteOwner),
+          authenticated: record.authenticated,
+          mode: options.remoteOwner ? "tailscale" : "local",
+        };
         break;
       case "/api/voice/status":
         value = status;
@@ -595,6 +648,7 @@ async function fixture(options = {}) {
         break;
       case "/api/voice/stop":
         record.stops.push(request.postDataJSON());
+        await stopGate;
         value = status;
         break;
       default:
@@ -619,7 +673,11 @@ async function fixture(options = {}) {
     name: "End voice conversation",
     exact: true,
   });
-  if (!options.path || options.path === "/face") await start.waitFor();
+  if (options.path === "/talk") {
+    await page.locator("main[data-voice-phase]").waitFor();
+    if (record.authenticated) await start.waitFor();
+    else await page.getByRole("region", { name: "Owner sign-in" }).waitFor();
+  } else if (!options.path || options.path === "/face") await start.waitFor();
   else await page.locator("canvas").waitFor();
   return {
     page,
@@ -628,8 +686,13 @@ async function fixture(options = {}) {
     start,
     end,
     releaseCreate,
+    releaseStop,
     async captured(state) {
-      await page.locator(`[data-capture="${state}"]`).waitFor();
+      const area =
+        options.path === "/talk"
+          ? page.getByRole("region", { name: "This device microphone" })
+          : page;
+      await area.locator(`[data-capture="${state}"]`).waitFor();
     },
     async reported(state) {
       for (let i = 0; i < 100; i++) {
@@ -671,6 +734,7 @@ async function fixture(options = {}) {
     },
     async close() {
       releaseCreate?.();
+      releaseStop?.();
       await context.close();
       assert.deepEqual(record.external, [], "No external network requests");
       assert.deepEqual(record.errors, [], "No browser or unmocked API errors");
@@ -1385,6 +1449,450 @@ async function testVoice() {
   }
 }
 
+async function waitForStops(f) {
+  for (let i = 0; i < 100; i++) {
+    if (f.record.stops.length) return;
+    await f.page.waitForTimeout(20);
+  }
+  assert.fail("The phone must ask the hub to close its session.");
+}
+
+async function assertPhoneIdle(f) {
+  await f.page.waitForTimeout(300);
+  assert.deepEqual(
+    await f.page.evaluate(() => ({
+      microphone: window.voiceMock.mediaCalls,
+      audioContexts: window.voiceMock.contextsCreated,
+      wakeLocks: window.voiceMock.wakeRequests,
+    })),
+    { microphone: 0, audioContexts: 0, wakeLocks: 0 },
+  );
+  assert.equal(
+    f.record.creates.length,
+    0,
+    "An idle phone creates no paid voice session.",
+  );
+}
+
+async function testPhoneVoice() {
+  const phone = { path: "/talk", viewport: { width: 390, height: 844 } };
+  const screenshots = await mkdtemp(
+    join(tmpdir(), "robot-phone-voice-images-"),
+  );
+  {
+    const f = await fixture({ ...phone, requireAuth: true, signedIn: false });
+    try {
+      await assertPhoneIdle(f);
+      assert.equal(
+        await f.start.count(),
+        0,
+        "An unpaired phone has no voice start control.",
+      );
+      assert.equal(await f.end.count(), 0);
+      assert.equal(f.record.captures.length, 0);
+      console.log(
+        "PASS phone: unpaired access exposes no start control, microphone request, wake lock, or paid session",
+      );
+    } finally {
+      await f.close();
+    }
+  }
+  {
+    const f = await fixture({ ...phone, remoteOwner: true, signedIn: false });
+    try {
+      await assertPhoneIdle(f);
+      const signIn = f.page.getByRole("button", {
+        name: "Sign in to robot",
+        exact: true,
+      });
+      const contrast = await signIn.evaluate((button) => {
+        const style = getComputedStyle(button);
+        const luminance = (color) => {
+          const channels = color
+            .match(/[\d.]+/g)
+            .slice(0, 3)
+            .map(Number)
+            .map((value) => {
+              const normalized = value / 255;
+              return normalized <= 0.04045
+                ? normalized / 12.92
+                : ((normalized + 0.055) / 1.055) ** 2.4;
+            });
+          return (
+            channels[0] * 0.2126 + channels[1] * 0.7152 + channels[2] * 0.0722
+          );
+        };
+        const foreground = luminance(style.color),
+          background = luminance(style.backgroundColor);
+        return (
+          (Math.max(foreground, background) + 0.05) /
+          (Math.min(foreground, background) + 0.05)
+        );
+      });
+      assert.ok(
+        contrast >= 4.5,
+        "The owner sign-in button needs readable text contrast on its actual background.",
+      );
+      await f.page
+        .getByRole("button", { name: "Sign in to robot", exact: true })
+        .click();
+      await f.start.waitFor();
+      assert.deepEqual(f.record.signIns, [{ signIn: true }]);
+      await assertPhoneIdle(f);
+      const local = f.page.getByRole("region", {
+        name: "This device microphone",
+      });
+      const shared = f.page.getByRole("region", {
+        name: "Robot microphone status",
+      });
+      await f.captured("off");
+      f.record.capture = {
+        ...f.record.capture,
+        capture: "live",
+        ready: true,
+        updatedAt: Date.now(),
+      };
+      await shared.locator('[data-capture="live"]').waitFor();
+      assert.equal(
+        await local.locator('[data-capture="live"]').count(),
+        0,
+        "Another device's live microphone never appears as this phone's microphone.",
+      );
+      await f.captured("off");
+      await f.page.screenshot({
+        path: join(screenshots, "phone-voice-idle.png"),
+        fullPage: true,
+      });
+      f.record.capture = {
+        ...f.record.capture,
+        capture: "off",
+        ready: false,
+        updatedAt: Date.now(),
+      };
+      await f.start.click();
+      await f.connected();
+      await f.captured("live");
+      await f.page.waitForFunction(() =>
+        window.voiceMock.wakeLocks.some((lock) => !lock.released),
+      );
+      assert.equal(f.record.creates.length, 1);
+      assert.equal(await f.page.evaluate(() => window.voiceMock.mediaCalls), 1);
+      assert.ok(f.record.creates[0].clientId);
+      await f.page.evaluate(() => {
+        window.voiceMock.inputLevel = 0.12;
+        window.voiceMock.outputLevel = 0.08;
+      });
+      await f.phase("speaking");
+      await f.page.screenshot({
+        path: join(screenshots, "phone-voice-active.png"),
+        fullPage: true,
+      });
+      assert.equal(
+        await f.page.evaluate(
+          () => document.documentElement.scrollWidth <= innerWidth,
+        ),
+        true,
+        "The 390px phone layout has no horizontal overflow.",
+      );
+      await f.end.click();
+      await f.cleaned();
+      await f.captured("off");
+      await f.page.waitForFunction(() =>
+        window.voiceMock.wakeLocks.every((lock) => lock.released),
+      );
+      await f.start.waitFor();
+      const wakeRequests = await f.page.evaluate(
+        () => window.voiceMock.wakeRequests,
+      );
+      await f.page.waitForTimeout(600);
+      assert.equal(
+        await f.page.evaluate(() => window.voiceMock.wakeRequests),
+        wakeRequests,
+      );
+      assert.equal(f.record.creates.length, 1);
+      assert.equal(await f.page.evaluate(() => window.voiceMock.mediaCalls), 1);
+      console.log(
+        "PASS phone: Tailscale sign-in stays idle until Start; local/shared indicators, active wake lock and explicit End cleanup",
+      );
+    } finally {
+      await f.close();
+    }
+  }
+
+  for (const event of [
+    "hidden",
+    "pagehide",
+    "freeze",
+    "interrupted",
+    "suspended",
+    "input-mute",
+  ]) {
+    const f = await fixture({ ...phone, remoteOwner: true, delayStop: true });
+    try {
+      await f.start.click();
+      await f.connected();
+      await f.captured("live");
+      await f.page.waitForFunction(() =>
+        window.voiceMock.wakeLocks.some((lock) => !lock.released),
+      );
+      const immediately = await f.page.evaluate((kind) => {
+        const mock = window.voiceMock;
+        mock.deferSessionClose = true;
+        if (kind === "hidden") {
+          Object.defineProperty(document, "visibilityState", {
+            configurable: true,
+            value: "hidden",
+          });
+          document.dispatchEvent(new Event("visibilitychange"));
+        } else if (kind === "pagehide")
+          window.dispatchEvent(new Event("pagehide"));
+        else if (kind === "freeze") document.dispatchEvent(new Event("freeze"));
+        else if (kind === "input-mute") {
+          const track = mock.streams
+            .flatMap((stream) => stream.getAudioTracks())
+            .find(
+              (track) => track.side === "input" && track.readyState === "live",
+            );
+          track.muted = true;
+          track.dispatchEvent(new Event("mute"));
+        } else {
+          const audio = mock.contexts.find(
+            (context) => context.state === "running",
+          );
+          audio.state = kind;
+          audio.dispatchEvent(new Event("statechange"));
+        }
+        return {
+          liveInputs: mock.streams
+            .flatMap((stream) => stream.getAudioTracks())
+            .filter(
+              (track) => track.side === "input" && track.readyState === "live",
+            ).length,
+          retainedPlayback: mock.players.filter(
+            (player) => !player.paused || player.srcObject !== null,
+          ).length,
+          openPeers: mock.peersCreated - mock.peersClosed,
+          openAudio: mock.contextsCreated - mock.contextsClosed,
+        };
+      }, event);
+      assert.deepEqual(
+        immediately,
+        { liveInputs: 0, retainedPlayback: 0, openPeers: 0, openAudio: 0 },
+        `${event} must release local microphone, playback and transport synchronously, without a server close response.`,
+      );
+      await f.cleaned();
+      await f.page.waitForFunction(() =>
+        window.voiceMock.wakeLocks.every((lock) => lock.released),
+      );
+      await waitForStops(f);
+      await f.page.evaluate(() => {
+        Object.defineProperty(document, "visibilityState", {
+          configurable: true,
+          value: "visible",
+        });
+        document.dispatchEvent(new Event("visibilitychange"));
+        document.dispatchEvent(new Event("resume"));
+        window.dispatchEvent(new Event("focus"));
+      });
+      await f.page.waitForTimeout(600);
+      assert.equal(
+        await f.page.evaluate(() => window.voiceMock.mediaCalls),
+        1,
+        "Restoring the phone page never reacquires its microphone automatically.",
+      );
+      assert.equal(f.record.creates.length, 1);
+      assert.equal(
+        await f.page.evaluate(() =>
+          window.voiceMock.wakeLocks.some((lock) => !lock.released),
+        ),
+        false,
+      );
+      f.releaseStop();
+      await f.start.waitFor();
+      console.log(
+        `PASS phone: ${event} immediately releases local audio before delayed server closure; no automatic resume`,
+      );
+    } finally {
+      await f.close();
+    }
+  }
+  {
+    const f = await fixture({ ...phone, remoteOwner: true });
+    try {
+      await f.page.evaluate(() => {
+        window.voiceMock.deferMicrophone = true;
+      });
+      await f.start.click();
+      await f.page.waitForFunction(
+        () => window.voiceMock.resolveMicrophone !== null,
+      );
+      await f.captured("requesting");
+      await f.reported("requesting");
+      await f.page.evaluate(() => {
+        Object.defineProperty(document, "visibilityState", {
+          configurable: true,
+          value: "hidden",
+        });
+        document.dispatchEvent(new Event("visibilitychange"));
+      });
+      await f.page.waitForFunction(
+        () => document.querySelector("main")?.dataset.voicePhase === "closing",
+      );
+      await f.captured("requesting");
+      assert.equal(
+        await f.page
+          .getByRole("region", { name: "This device microphone" })
+          .locator('[data-capture="off"]')
+          .count(),
+        0,
+        "A hidden page cannot claim OFF while native permission is pending.",
+      );
+      assert.equal(
+        f.record.captures.some((report) => report.state === "off"),
+        false,
+      );
+      await f.page.waitForFunction(() =>
+        window.voiceMock.wakeLocks.every((lock) => lock.released),
+      );
+      await f.page.evaluate(() => {
+        Object.defineProperty(document, "visibilityState", {
+          configurable: true,
+          value: "visible",
+        });
+        document.dispatchEvent(new Event("visibilitychange"));
+        window.voiceMock.resolveMicrophone();
+      });
+      await f.cleaned();
+      await f.captured("off");
+      await f.reported("off");
+      await f.start.waitFor();
+      const order = await f.page.evaluate(() => window.voiceMock.captureOrder);
+      assert.ok(
+        order.indexOf("track-stopped") >= 0 &&
+          order.indexOf("track-stopped") < order.indexOf("capture-off"),
+        "A late permission grant is stopped before microphone OFF is reported.",
+      );
+      assert.equal(
+        await f.page.evaluate(() => window.voiceMock.stoppedInputTracks),
+        1,
+      );
+      assert.equal(await f.page.evaluate(() => window.voiceMock.mediaCalls), 1);
+      assert.equal(f.record.creates.length, 0);
+      console.log(
+        "PASS phone: pending permission stays honest after hiding; late grant is stopped before OFF and cannot start a session",
+      );
+    } finally {
+      await f.close();
+    }
+  }
+  {
+    const f = await fixture({ ...phone, remoteOwner: true });
+    try {
+      await f.page.evaluate(() => {
+        window.voiceMock.deferMicrophone = true;
+      });
+      await f.start.click();
+      await f.page.waitForFunction(
+        () => window.voiceMock.resolveMicrophone !== null,
+      );
+      await f.captured("requesting");
+      await f.reported("requesting");
+      await f.page
+        .getByRole("button", { name: "Sign out", exact: true })
+        .click();
+      await f.page.getByRole("region", { name: "Owner sign-in" }).waitFor();
+      await f.page.waitForFunction(
+        () => document.querySelector("main")?.dataset.voicePhase === "closing",
+      );
+      await f.captured("requesting");
+      await f.page
+        .getByRole("status")
+        .filter({
+          hasText:
+            "Microphone permission is still pending. Dismiss the browser permission prompt to finish stopping.",
+        })
+        .waitFor();
+      assert.equal(
+        f.record.authenticated,
+        false,
+        "The fixture server has revoked owner access.",
+      );
+      assert.equal(await f.start.count(), 0);
+      assert.equal(
+        await f.page
+          .getByRole("region", { name: "This device microphone" })
+          .locator('[data-capture="off"]')
+          .count(),
+        0,
+        "Signing out cannot hide an unresolved permission request behind MIC OFF.",
+      );
+      assert.equal(
+        f.record.captures.some((report) => report.state === "off"),
+        false,
+      );
+      await f.page.screenshot({
+        path: join(screenshots, "phone-voice-signed-out-permission.png"),
+        fullPage: true,
+      });
+      await f.page.evaluate(() => window.voiceMock.resolveMicrophone());
+      await f.page.waitForFunction(
+        () => window.voiceMock.stoppedInputTracks === 1,
+      );
+      await f.cleaned();
+      await f.captured("off");
+      const order = await f.page.evaluate(() => window.voiceMock.captureOrder);
+      assert.ok(
+        order.indexOf("track-stopped") >= 0 &&
+          order.indexOf("capture-off") > order.indexOf("track-stopped"),
+        "Signed-out late permission grants stop their tracks before reporting OFF.",
+      );
+      assert.equal(f.record.creates.length, 0);
+      assert.equal(
+        f.record.deniedPaths.includes("/api/voice/session"),
+        false,
+        "A late permission grant never attempts to open a session after sign-out.",
+      );
+      assert.equal(
+        await f.start.count(),
+        0,
+        "A fresh sign-in is required after the pending request settles.",
+      );
+      await f.page.evaluate(() => {
+        window.voiceMock.deferMicrophone = false;
+      });
+      await f.page
+        .getByRole("button", { name: "Sign in to robot", exact: true })
+        .click();
+      await f.start.waitFor();
+      await f.page.waitForTimeout(300);
+      assert.equal(
+        await f.page.evaluate(() => window.voiceMock.mediaCalls),
+        1,
+        "Signing back in does not reacquire the microphone.",
+      );
+      assert.equal(f.record.creates.length, 0);
+      await f.start.click();
+      await f.connected();
+      await f.captured("live");
+      assert.equal(await f.page.evaluate(() => window.voiceMock.mediaCalls), 2);
+      assert.equal(
+        f.record.creates.length,
+        1,
+        "Only a new explicit Start opens the next session.",
+      );
+      await f.end.click();
+      await f.cleaned();
+      await f.captured("off");
+      console.log(
+        "PASS phone: sign-out preserves pending permission; late grant stops before OFF and requires fresh sign-in plus Start",
+      );
+    } finally {
+      await f.close();
+    }
+  }
+  console.log(`Phone screenshots: ${screenshots}`);
+}
+
 try {
   await startService();
   browser = await chromium.launch({
@@ -1395,6 +1903,7 @@ try {
   });
   if (process.env.VOICE_MEASURE_DIR)
     await measureFace(process.env.VOICE_MEASURE_DIR);
+  else if (phoneMode) await testPhoneVoice();
   else await testVoice();
 } finally {
   await browser?.close();

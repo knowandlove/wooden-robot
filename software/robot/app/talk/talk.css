@@ -1,0 +1,151 @@
+.talk-app {
+  width: min(100%, 680px);
+  margin: 0 auto;
+  padding: 20px 20px max(28px, env(safe-area-inset-bottom));
+}
+.talk-nav {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 32px;
+}
+.talk-nav a {
+  color: var(--ink);
+  text-underline-offset: 4px;
+  min-height: 32px;
+}
+.talk-nav [aria-current] {
+  font-weight: 700;
+}
+.talk-heading h1 {
+  margin: 8px 0 12px;
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: clamp(28px, 5vw, 42px);
+  font-weight: 400;
+  line-height: 1.1;
+}
+.talk-heading p {
+  color: var(--soft);
+  margin-bottom: 22px;
+}
+.talk-microphone {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 12px 0;
+  background: var(--paper);
+  font-size: 13px;
+}
+.talk-card {
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 24px;
+  padding: 20px;
+  text-align: center;
+}
+.talk-face {
+  max-width: 420px;
+  margin: 0 auto;
+}
+.talk-phase {
+  margin: 20px 0 8px;
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: 27px;
+  font-weight: 400;
+}
+.talk-consent {
+  margin: 0 auto 22px;
+  max-width: 380px;
+}
+.talk-actions {
+  display: flex;
+  gap: 12px;
+}
+.talk-actions button {
+  min-height: 54px;
+  border-radius: 14px;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+.talk-start {
+  flex: 1;
+  background: var(--ink);
+  color: var(--card);
+  border: 1px solid var(--ink);
+}
+.talk-end {
+  min-width: 88px;
+  background: var(--card);
+  color: var(--ink);
+  border: 1px solid var(--line);
+}
+.talk-actions button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.talk-actions button:focus-visible,
+.talk-nav a:focus-visible {
+  outline: 3px solid var(--orange);
+  outline-offset: 4px;
+}
+.talk-message {
+  padding: 12px;
+  background: var(--paper);
+  border-radius: 12px;
+  text-align: left;
+}
+.talk-policy,
+.talk-details,
+.talk-shared {
+  color: var(--soft);
+  font-size: 13px;
+}
+.talk-policy {
+  margin: 18px 0 0;
+}
+.talk-details {
+  text-align: center;
+  margin: 18px 0 26px;
+}
+.talk-details p {
+  margin: 5px 0;
+}
+.talk-shared {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  padding: 18px 0;
+  border-top: 1px solid var(--line);
+}
+.talk-shared .microphone-status {
+  font-size: 11px;
+  padding: 6px 10px;
+}
+.talk-shared p {
+  flex-basis: 100%;
+  margin: 0;
+}
+@media (max-width: 420px) {
+  .talk-app {
+    padding-right: 16px;
+    padding-left: 16px;
+  }
+  .talk-card {
+    padding: 16px;
+  }
+  .talk-microphone > span {
+    font-size: 12px;
+  }
+  .talk-microphone .microphone-status {
+    font-size: 12px;
+    gap: 8px;
+  }
+}
