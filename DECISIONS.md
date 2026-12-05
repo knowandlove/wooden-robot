@@ -235,3 +235,12 @@ Jason decided this in chat with Claude. Software should read this before plannin
   small USB controller board.
 - Software note: the camera shows up in Windows as an ordinary USB webcam (UVC) with its own microphone. Real
   capture stays behind the existing pairing gate.
+
+### Form candidate — 5 Dec 2026 (hardware, Claude with Jason)
+
+- **Candidate, not decided:** Jason asked to explore the robot as a small vintage all-in-one computer (his reference:
+  a Macintosh Plus). Review model only: `hardware/cad/mac_mock.py`. One slatted wood case built like the head (front
+  panel holding the screen, rings stacked front to back on the printed spacers, back cap, recessed base). The Yoga sits
+  inside at the bottom; the cartridge goes in a slot in the chin below the screen; camera dot above the screen; no neck.
+  Two sizes (compact about 9.3 in tall, taller about 10.8 in) and two slot positions (right like a floppy slot, or
+  centred reusing the collar). If adopted, the TV head and the drum body are replaced; nothing changes for software.
