@@ -6,11 +6,13 @@ web search, device actions, saved memory, or conversation continuity after a
 session ends. The microphone remains tap-to-start. The 20-minute voice cap,
 30-second quiet policy, heartbeat watchdog and hard session deadline remain.
 
-## Enable only after the dedicated project is ready
+## Use the existing project and key
 
 Reasoning is **disabled by default**. No deployment or paid test is part of this
-change. Once Jason has placed the dedicated robot project's key in the existing
-private `%LOCALAPPDATA%\WoodenRobot\voice.env`, these settings control reasoning:
+change. Jason chose the existing shared OpenAI project and scoutbot key for both
+voice and reasoning. Keep the key in the existing private
+`%LOCALAPPDATA%\WoodenRobot\voice.env`; no replacement key or separate project is
+required. These settings control reasoning:
 
 ```dotenv
 ROBOT_REASONING_ENABLED=false
@@ -18,15 +20,16 @@ ROBOT_REASONING_DAILY_DOLLARS=0.25
 ROBOT_REASONING_DAILY_ATTEMPTS=50
 ```
 
-Change `ROBOT_REASONING_ENABLED` to `true` only after that account setup. The app
-cannot infer whether a key belongs to a dedicated project. It reads these values
+Change `ROBOT_REASONING_ENABLED` to `true` when enabling the reviewed implementation.
+The existing voice key is also used for reasoning. The app reads these values
 on admission and status updates; never paste a key into chat or Git. The billing
 day uses `ROBOT_VOICE_TIMEZONE`, normally `America/Phoenix`.
 
 The additional $0.25 daily allowance is separate from voice minutes. The
 50-attempt ceiling is another limit, not a spending target. No admin API key is
-needed. Configure the project's monthly **hard** limit as a second backstop;
-alerts alone do not stop traffic, and provider enforcement can lag slightly.
+needed. Leave the shared project's billing settings unchanged; a project or key
+limit there would also apply to other work using it. The robot's application
+guards cover its own calls and are not a guaranteed invoice ceiling.
 [OpenAI spend limits](https://developers.openai.com/api/docs/guides/spend-limits)
 
 ## Research checked before implementation — 4 December 2026
@@ -132,8 +135,8 @@ Git. Atomic, flushed writes reserve money before requests. Terminal usage settle
 each reservation once. Canceled requests without final usage, network failures,
 or restart retain the full reservation; unknown money is also withheld on later
 days. Other requests can use the remaining allowance. Do not delete or edit the
-ledger to reset it: reconciliation requires checking the dedicated project's
-usage first. A corrupt ledger, mismatched ID, or usage beyond validated bounds
+ledger to reset it: reconcile the recorded robot request IDs against the shared
+project's usage first. A corrupt ledger, mismatched ID, or usage beyond validated bounds
 fails closed. A request crossing midnight is charged conservatively on both days.
 
 The ledger contains IDs, counts, dates and prices only. Keys, transcripts,
