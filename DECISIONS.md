@@ -300,7 +300,14 @@ Jason decided this in chat with Claude. Software should read this before plannin
 - NFC plan for the Yoga hub: the reader stays in UART mode (both mode switches off, its default) and plugs into the Yoga
   through a USB-to-TTL serial adapter (CP2102 or similar, to buy), wired VCC, GND, TX to RX, RX to TX. It sits in the
   collar's reader pocket; its wires run through the pocket's channel to the cable drop and out the back tunnel.
-  The pocket was cut for the maker's 42.7 x 40.4 mm. Jason checked it: the board fits the collar pieces perfectly (5 Dec).
+  The pocket was cut for the maker's 42.7 x 40.4 mm. Jason checked it: the board fits the collar pieces perfectly (5 Dec),
+  sitting with its 4-pin side (GND, VCC, SDA, SCL) next to the channel. In UART mode SDA is the board's TX and SCL its RX:
+  SDA to the adapter's RX, SCL to the adapter's TX, VCC to the adapter's 5V, GND to GND. Wires are soldered straight into
+  those four holes with no header pins (the pocket is two sheets, 5.1 mm, and the board with parts is about 4 mm), laid
+  flat over the board and out through the channel.
+- **Check when the adapter arrives:** the board sits right on the Yoga's aluminium top, and metal right behind an NFC
+  antenna can cut its range. Test a tag on top of the collar with the collar on the Yoga. If reads are weak, add a thin
+  anti-metal ferrite sheet (0.3 mm or less) under the board; it fits in the pocket.
 - **Software note (for Codex):** on Windows the reader appears as a COM port; the PN532 talks at 115200 baud in UART mode.
   This replaces the I2C plan in CONTRACT.md, which was written for the Pi.
 
