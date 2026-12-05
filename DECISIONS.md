@@ -255,13 +255,14 @@ Jason decided this in chat with Claude. Software should read this before plannin
   needs a USB 3 port directly; Elgato says no hubs or extension cables). It is worked into the design, not clipped on:
   a matte black printed pod on the screen's top edge with only the lens showing, centred on the robot. The Unistorm
   Pi camera, the Pi Zero webcam idea and the printed camera clip are dropped.
-- **Candidate (Claude):** one printed stand, matte black, no screws (`hardware/cad/hub_stand.py`). A thin foot drops into
-  the collar's top ring (ring 11) and sits on the deck. A 62 mm neck shows 30 mm above the collar on its axis. The screen
-  case drops 10 mm into a slot in the neck top, which is cut square to the screen; two small crush ribs keep it snug. A
-  28 mm cable hole runs down the neck, centred inside the collar's cable drop, so cables go: down the back of the screen,
-  into the neck, through the collar, out the back tunnel to the Yoga. The middle of the slot's back wall is open: the
-  screen case's bottom frame screw head sits there and the cables drop straight in. This replaces the neck printed for
-  the TV head (that one needed metal screws at both ends). A turning version later would use the same ring-11 interface.
+- **Locked (Jason):** the neck attaches behind the screen case, not in front of it; nothing wraps the frame's face.
+- **Candidate (Claude):** one printed neck, matte black (`hardware/cad/hub_stand.py`, `stand_back`). A thin foot drops into
+  the collar's top ring (ring 11). A 62 mm column rises about 25 mm above the collar before the screen's bottom edge, and
+  its front becomes a small plate on the lower back of the screen case. The case hangs on its own bottom middle screw
+  (loosened about three turns) through a keyhole in the plate, and rests on a small shelf under the back of its bottom
+  edge, 5 mm back from the face. The plate steps back above the keeper border so it cannot press on the display board.
+  A 28 mm cable hole runs down the column, centred on the collar's cable drop, with a channel at the top so cables drop
+  in from behind the screen. The earlier slot-style stand (screen dropped into the neck top) is superseded.
 - **Candidate (Claude):** the camera pod, about 100 x 54 x 62 mm and 70 g, chamfered edges. The Facecam slides in from the
   open back (cable out, warm air out). The lens hole is centred on the robot, so the camera sits off-centre inside with a
   hollow spare side. A pinhole keeps the camera's light visible. A short lip in front and a leg behind grip the top edge,

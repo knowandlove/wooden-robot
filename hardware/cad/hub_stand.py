@@ -64,6 +64,58 @@ def stand():
     body = body - M.cylinder(200, BORE['r'], BORE['r'], 96).translate([0, -BORE['z'], DECK_TOP - 1])
     return body
 
+# ---------------- stand v2: the neck joins the BACK of the screen case (Jason, 5 Dec) ----------------
+BACK = dict(neck_r=31.0, vis=25.0, trim=25.0, v_mid=8.0, plate_t=6.0, plate_u=25.0, plate_top=22.0, plate_bot=-9.5,
+            ledge_u=18.0, ledge_d=7.7, ledge_lip=1.5, relief_v=14.0, relief_d=2.1,
+            slot=3.6, head=8.4, web=2.5, head_h=3.2, drop=7.0, top_dy=12.0, bore_z=-10.0, bore_r=14.0, chan_u=12.0)
+SCREW_V = FH/2 - 62.0                    # the case's bottom middle screw sits 8.5 mm up the back from the bottom edge
+def setup_back():
+    """Screen position for the behind-the-screen neck at the locked 15 degree lean. Y_O: bottom edge NECK vis above the
+    collar. Z_O: chosen so the screen's back plane cuts the neck's front 'trim' mm forward of the axis at the plate's middle."""
+    global NOW, th, s, c, Z_O, Y_O, LOC
+    NOW = 15.0; th = math.radians(15.0); s, c = math.sin(th), math.cos(th); B = BACK
+    Y_O = COLLAR_TOP + B['vis']
+    Z_O = B['trim'] + B['v_mid']*s + (FT + 0.2)*c
+    LOC = np.array([[1, 0, 0, 0], [0, s, -c, -Z_O], [0, c, s, Y_O]], dtype=float)
+def stand_back():
+    B = BACK; wp = -(FT + 0.2); wb = wp - B['plate_t']
+    R = FOOT['r']
+    foot = (M.cylinder(0.6, R - 0.6, R, 160) + M.cylinder(FOOT['t'] - 0.6, R, R, 160).translate([0, 0, 0.6])).translate([0, 0, DECK_TOP])
+    ytop = Y_O + B['top_dy']
+    col = M.cylinder(ytop - DECK_TOP - FOOT['t'] + 0.01, B['neck_r'], B['neck_r'], 160).translate([0, 0, DECK_TOP + FOOT['t'] - 0.01])
+    plate = P(lbox(-B['plate_u'], B['plate_u'], B['plate_bot'], B['plate_top'], wb, wp))
+    body = (col + plate) - P(lbox(-120, 120, -200, 300, wp, 200))                       # nothing in front of the case's back
+    body = body - P(lbox(-B['plate_u'] - 1, B['plate_u'] + 1, B['relief_v'], B['plate_top'] + 1, wp - B['relief_d'], wp + 0.1))  # clear of the display board
+    # keyhole for the bottom middle screw: head drops in at the top, slides down behind a thin web
+    vh = SCREW_V; ve = vh + B['drop']
+    slot = P(lbox(-B['slot']/2, B['slot']/2, vh, ve, wp - B['web'] - 0.01, wp + 0.1))
+    entry = P(M.cylinder(B['web'] + 0.2, B['head']/2, B['head']/2, 32).translate([0, ve, wp - B['web'] - 0.1]))
+    pocket = P(M.hull(M.compose([M.cylinder(B['head_h'], B['head']/2, B['head']/2, 32).translate([0, v, wp - B['web'] - B['head_h']]) for v in (vh, ve)])))
+    body = body - slot - entry - pocket
+    # hidden shelf under the back of the bottom edge, 45 degree underside so it prints without supports
+    ledge = P(lprism([(wp - 1.5, 0.0), (wp + B['ledge_d'], 0.0), (wp + B['ledge_d'], -B['ledge_lip']), (wp, -B['ledge_lip'] - B['ledge_d']),
+                      (wp - 1.5, -B['ledge_lip'] - B['ledge_d'])], -B['ledge_u'], B['ledge_u']))      # overlaps 1.5 mm into the plate
+    body = body + ledge + foot
+    body = body - M.cylinder(300, B['bore_r'], B['bore_r'], 96).translate([0, -B['bore_z'], DECK_TOP - 1])        # cable hole
+    # cable channel: from just behind the plate down into the cable hole
+    zc = Z_O - (ytop - Y_O)/c*s + wb*c - 1.5                                                        # plate back at the top
+    body = body - M.cube([2*B['chan_u'], zc - B['bore_z'], 16]).translate([-B['chan_u'], -zc, ytop - 15])
+    return body
+def back_checks(S):
+    B = BACK; out = {}
+    assert S.status() == m3.Error.NoError; out['genus'] = S.genus()
+    out['bore_in_cable_drop'] = bool(math.hypot(0, B['bore_z'] - h.HOLE['z']) + B['bore_r'] <= h.HOLE['r'] + 1e-6)
+    out['back_wall_mm'] = round(B['neck_r'] - abs(B['bore_z']) - B['bore_r'], 1)
+    bot_front = L2W(0, 0, 0); bot_back = L2W(0, 0, -FT)
+    out['screen_bottom_above_collar_mm'] = round(bot_back[1] - COLLAR_TOP, 1)
+    out['screen_front_edge_z'] = round(bot_front[2], 1)
+    G = pod_frame(); out['total_height_mm'] = round(L2W(0, G['v1'], G['wf'])[1], 1)
+    vb = S.bounding_box(); out['print_height_mm'] = round(vb[5] - DECK_TOP, 1); out['stand_g'] = round(S.volume()*1.24e-3*0.45)
+    # how much of the shelf shows below the case, seen straight from the front: it is set back from the face
+    out['shelf_setback_mm'] = round(-(-(FT + 0.2) + B['ledge_d']), 1)
+    st = stability(S, 'fc'); out['tip_push_N'] = st['tip_push_N']; out['tilt_deg'] = st['tilt_deg']; out['com'] = st['com']
+    return out
+
 # ---------------- camera clip ----------------
 CAM = dict(flex=60.0, head=12.0, conn=8.0, w=11.5, neck=6.0, lens=8.5, thick=5.0)   # Pi Zero mini camera, maker's sizes [MEASURE]
 PI = dict(L=65.0, W=30.0, t=1.4, hole=(3.5, 3.5), csi_h=1.2, usb_x=41.4, pwr_x=54.0, hdmi_x=12.4, hdr_h=8.5)
@@ -329,7 +381,54 @@ def export(out='/home/claude/robot/fab/stand1-held'):
     assert k_.is_watertight; k_.export(f'{out}/stand1-camera-clip.stl')
     return s_.extents.round(1).tolist(), k_.extents.round(1).tolist()
 
-if __name__ == '__main__':
+def cable_paths_back():
+    """Illustrative cable runs for the behind-the-screen neck (world coords)."""
+    def w(u, v, ww): return L2W(u, v, ww).round(2).tolist()
+    B = BACK; ytop = Y_O + B['top_dy']; zc = Z_O - (ytop - Y_O)/c*s + (-(FT + 0.2) - B['plate_t'])*c - 6
+    down = lambda x: [[x, ytop + 3, zc], [x, ytop - 8, B['bore_z'] + 6], [x, COLLAR_TOP, B['bore_z']], [x, Y0 + 6*T, B['bore_z'] - 2],
+                      [x, Y0 + 6*T, -h.R - 4], [x, Y0 + 2*T, -h.R - 9], [x*1.4, 20, -h.R - 8]]
+    vt = (ytop + 8 - Y_O)/c
+    G = pod_frame()
+    fc = [w(G['uc'], G['lens_v'], G['wback'] - 1), w(G['uc'] - 2, G['lens_v'] - 8, G['wback'] - 9), w(6, FH - 6, -FT - 24),
+          w(-8, FH - 40, -FT - 7), w(-6, vt + 20, -FT - 5.5)] + down(-5)
+    hdmi = [w(FW/2 + 2, 70.5 + 44.5, -9.0), w(FW/2 + 9, 70.5 + 40, -12.0), w(FW/2 - 6, 70.5 + 18, -FT - 4.0),
+            w(30, vt + 22, -FT - 4.6), w(5, vt + 16, -FT - 5.5)] + down(5)
+    usb = [w(FW/2 + 2, 70.5 + 11, -9.0), w(FW/2 + 7, 70.5 + 6, -12.0), w(FW/2 - 10, 70.5 - 12, -FT - 3.8),
+           w(22, vt + 18, -FT - 4.4), w(0, vt + 14, -FT - 5.5)] + down(0)
+    return dict(fc=fc, hdmi=hdmi, usb=usb)
+
+def payload_back():
+    D = {}
+    D['yoga'] = h.pack(h.ext(h.disc(h.YOGA['R']), 0.6, h.YOGA['H'] - 0.6))
+    for i, (n, g) in enumerate(h.STACK): D[f'c{i+1}'] = h.pack(h.ext(g, Y0 + T*i, T - 0.12))
+    D['cart'] = h.pack(h.ext(sbox(-h.CART[0]/2, h.ZB + 0.3, h.CART[0]/2, h.ZB + 0.3 + h.CART[1]), h.SLOT_FLOOR, h.CART[2]))
+    D['nfc'] = h.pack(h.ext(sbox(-h.NFC['w']/2, h.NFC['z0'] + 0.4, h.NFC['w']/2, h.NFC['z0'] + 0.4 + h.NFC['l']), Y0 + 0.3, 1.6))
+    D['frame'] = h.pack(tm(frame_layers(), world=False))
+    D['disp'] = h.pack(tm(lbox(-82.0, 82.0, FH/2 - 54.0, FH/2 + 54.0, -10.0, -2.6), world=False))
+    heads = [M.cylinder(2.4, 3.0, 3.0, 24).translate([x, y + FH/2, -FT - (5.1 if (x, y) == (0, -62.0) else 2.4)]) for x, y in f.F['screws']]
+    D['screws'] = h.pack(tm(M.batch_boolean(heads, m3.OpType.Add), world=False))
+    global POD_G
+    P0 = pod(); POD_G = round(P0.volume()*1.24e-3*0.9); D['pod'] = h.pack(tm(P0, world=False))
+    for k, v in facecam_in_pod().items(): D['fc_' + k] = h.pack(tm(v, world=False))
+    setup_back(); S = stand_back(); info = back_checks(S); info['pod_g'] = POD_G
+    G = pod_frame(); info['pod_mm'] = [round(2*G['half']), round(G['v1'] - G['v0']), round(G['wf'] - G['wback'])]
+    D['stand'] = h.pack(tm(S))
+    meta = dict(th=th, YO=round(Y_O, 2), ZO=round(Z_O, 2), FH=FH, FT=FT, n=len(h.STACK), scr=[0, FH/2, 0.25], win=list(f.F['win'][:2]),
+                cables=cable_paths_back(), info=info, vis=BACK['vis'], fcam=L2W(0, G['lens_v'], -18).round(1).tolist())
+    return D, meta, S
+
+def export_back(S, out='/home/claude/robot/fab/stand2-held'):
+    """Print file for the behind-the-screen neck. Held until Jason signs off."""
+    os.makedirs(out, exist_ok=True)
+    t_ = tm(S, world=False); t_.apply_translation([0, 0, -DECK_TOP]); assert t_.is_watertight; t_.export(f'{out}/stand2-neck.stl')
+    return t_.extents.round(1).tolist()
+
+if __name__ == '__main__' and os.environ.get('STAND') == 'back':
+    D, meta, S = payload_back(); print(meta['info']); print('stl', export_back(S))
+    os.makedirs('/home/claude/robot/stand2', exist_ok=True)
+    json.dump(dict(meta=meta, parts=D), open('/home/claude/robot/stand2/parts.json', 'w'))
+    print('payload MB', round(sum(len(v) for v in D.values())/1e6, 2))
+elif __name__ == '__main__':
     D, meta = payload()
     for k, v in meta['leans'].items(): print(k, 'deg', 'ZO', v['ZO'], 'YO', v['YO'], v['info'])
     print('stl extents', export())
