@@ -270,6 +270,9 @@ Jason decided this in chat with Claude. Software should read this before plannin
 - **Software note (for Codex):** the Facecam is a standard UVC webcam on Windows, plugged straight into a USB 3 port on
   the Yoga. No microphone; the Yoga's own mics stay in use. Fixed focus, sharpest from 30 to 120 cm. Real capture stays
   behind the pairing gate.
+- **Locked (Jason):** microphones: test the Yoga's own two front mics first (GPT-Live already uses them). If they struggle
+  across the kitchen, add his RØDE VideoMicro tucked into the camera pod beside the lens (pod gets wider, no red shock
+  mount), cabled down the neck to the Yoga's side headset jack through a TRS-to-TRRS adapter such as the RØDE SC4.
 - **To measure before the pod's print file:** the Facecam body (spec says 79 x 48 x 58 mm), where its lens and its light
   sit on the front, and where its 1/4-inch thread is with the monitor mount removed.
 - Stability: the Yoga weighs 0.6 kg (Lenovo spec); with the pod and camera on top the robot is about 1.26 kg. About 2.6 N
