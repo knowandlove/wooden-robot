@@ -15,6 +15,10 @@ the SQLite database stays outside the repository at
 approved private Tailscale connection. Voice memory and mem0 imports are not connected
 in this increment; read the setup guide before enabling remote access.
 
+[Talk through your phone](PHONE-VOICE.md) at `/talk` uses this device's microphone
+and speaker through the same private owner sign-in. Start and End are explicit;
+switching away ends the conversation. It shares the hub's existing voice limits.
+
 For Pi automatic startup and the current app stress test, follow [Boot setup](BOOT.md).
 
 For the freshly imaged Pi `robot` and its 7-inch display, follow

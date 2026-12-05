@@ -78,7 +78,7 @@ async function request(path: string, body?: unknown) {
       body === undefined ? undefined : { "Content-Type": "application/json" },
     body: body === undefined ? undefined : JSON.stringify(body),
     cache: "no-store",
-    keepalive: path === "capture",
+    keepalive: path === "capture" || path === "stop",
     signal: AbortSignal.timeout(path === "session" ? 25000 : 7000),
   });
   const value = await response.json();
@@ -227,8 +227,15 @@ export function useLiveVoice({
   );
 
   const finish = useCallback(
-    (run: RunningVoice, reason: string | null = null) => {
-      if (run.closing) return run.closing;
+    (
+      run: RunningVoice,
+      reason: string | null = null,
+      releaseImmediately = false,
+    ) => {
+      if (run.closing) {
+        if (releaseImmediately) release(run);
+        return run.closing;
+      }
       run.cancelled = true;
       stopMicrophone(run);
       run.playback?.pause();
@@ -261,6 +268,9 @@ export function useLiveVoice({
         }
         release(run);
       })();
+      // Mobile pages can freeze immediately after a lifecycle/audio event. The
+      // server close keeps its own accounting; local media must not wait for it.
+      if (releaseImmediately) release(run);
       return run.closing;
     },
     [release, stopMicrophone],
@@ -324,26 +334,32 @@ export function useLiveVoice({
           }),
         );
       }
-      if (run.channel?.readyState === "open") {
-        try {
-          run.channel.send(JSON.stringify({ type: "session.close" }));
-        } catch {}
-      }
-      release(run);
+      void finish(run, "Conversation ended when you left this page.", true);
     };
     const visibility = () => {
       if (document.visibilityState === "hidden" && running.current)
         void finish(
           running.current,
-          "Conversation ended while the face was hidden.",
+          "Conversation ended while this page was hidden. Tap to talk again.",
+          true,
+        );
+    };
+    const freeze = () => {
+      if (running.current)
+        void finish(
+          running.current,
+          "Conversation ended when this page was suspended. Tap to talk again.",
+          true,
         );
     };
     window.addEventListener("pagehide", leave);
     document.addEventListener("visibilitychange", visibility);
+    document.addEventListener("freeze", freeze);
     return () => {
       mounted.current = false;
       window.removeEventListener("pagehide", leave);
       document.removeEventListener("visibilitychange", visibility);
+      document.removeEventListener("freeze", freeze);
       leave();
     };
   }, [finish, release]);
@@ -368,7 +384,7 @@ export function useLiveVoice({
     }
     if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia) {
       setMessage(
-        "Open the face on this PC’s localhost address to use its microphone.",
+        "Open the robot’s private HTTPS address, or localhost on the hub, to use this device’s microphone.",
       );
       return;
     }
@@ -420,6 +436,14 @@ export function useLiveVoice({
       if (run.cancelled) return;
       if (audio.state !== "running")
         throw new Error("Speaker playback is unavailable. Tap to retry.");
+      audio.addEventListener("statechange", () => {
+        if (!run.cancelled && audio.state !== "running")
+          void finish(
+            run,
+            "Audio was interrupted. Conversation ended. Tap to talk again.",
+            true,
+          );
+      });
       await reportCapture(run);
       if (run.cancelled) return;
       let capturePending = false;
@@ -464,12 +488,20 @@ export function useLiveVoice({
           .some((track) => track.readyState === "live")
       )
         throw new Error("Microphone is unavailable. Tap to retry.");
-      microphone.getAudioTracks().forEach((track) =>
+      microphone.getAudioTracks().forEach((track) => {
         track.addEventListener("ended", () => {
           if (!run.cancelled)
-            void finish(run, "Microphone disconnected. Tap to retry.");
-        }),
-      );
+            void finish(run, "Microphone disconnected. Tap to retry.", true);
+        });
+        track.addEventListener("mute", () => {
+          if (!run.cancelled)
+            void finish(
+              run,
+              "Microphone was interrupted. Conversation ended. Tap to talk again.",
+              true,
+            );
+        });
+      });
       run.captureState = "live";
       setCapture("live");
       await reportCapture(run);

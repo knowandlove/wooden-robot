@@ -12,6 +12,7 @@
     "typecheck": "tsc --noEmit",
     "test:browser": "node tests/browser.mjs",
     "test:voice-browser": "node tests/voice-browser.mjs",
+    "test:phone-voice-browser": "node tests/voice-browser.mjs --phone",
     "test:voice-playback-browser": "node tests/voice-playback-browser.mjs",
     "test:local-access": "node tests/local-access.mjs",
     "test:memory-access": "node tests/memory-access.mjs",

@@ -71,10 +71,20 @@
 }
 .owner-access button {
   cursor: pointer;
+  min-height: 44px;
   padding: 8px 14px;
   border: 1px solid var(--line);
   border-radius: 9px;
   background: var(--card);
+}
+.owner-access button.primary {
+  color: var(--card);
+  background: var(--ink);
+  border-color: var(--ink);
+}
+.owner-access button:focus-visible {
+  outline: 3px solid var(--orange);
+  outline-offset: 3px;
 }
 .owner-access.sign-in-card {
   display: block;
