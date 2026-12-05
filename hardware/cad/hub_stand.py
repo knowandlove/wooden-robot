@@ -1,0 +1,252 @@
+"""Hub robot, final layout (Jason, 5 Dec 2026): the Yoga, the collar he already cut (on command strips), and the
+screen case he already built, joined by ONE printed stand. Plus a printed clip on the screen's top edge that holds the
+Unistorm Pi camera (front) and the Pi Zero 2 WH (back) that turns it into a USB webcam for the Yoga.
+
+World: x right (seen from the front), y up from the desk, z toward the front.  Collar plan coords (x, z) as hub_v1.
+Print frame: X = x, Y = -z, Z = y (a proper rotation).  Screen-case frame (u, v, w): u = x, v up the face from the
+bottom edge, w out of the front face (front face w = 0, back face w = -12.7).
+Review model and checks only.  Print files are held until Jason signs off."""
+import math, json, os, numpy as np, trimesh, manifold3d as m3
+from shapely.geometry import Point, box as sbox
+from shapely.ops import unary_union
+import hub_v1 as h, frame as f
+
+M = m3.Manifold; CS = m3.CrossSection
+T = h.T; Y0 = h.Y0
+DECK_TOP = Y0 + 10*T                    # top of collar layer 10 (the solid deck), 74.0
+COLLAR_TOP = Y0 + 11*T                  # top of layer 11 (the locator ring), 76.54
+FT, FW, FH = 12.7, f.F['w'], f.F['h']    # screen case thickness, width, height
+LEANS = (12.0, 15.0, 20.0); LEAN = 15.0     # 15 is the assumption; the review shows all three
+
+# ---------------- stand ----------------
+NECK_R = 31.0                            # same 62 mm neck as before
+FOOT = dict(r=h.FOOT_R, t=2.0)           # 43.6: drops into ring 11's opening (r 44.2) and sits on the deck
+BORE = dict(r=14.0, z=-11.0)             # 28 mm cable hole, centred inside the collar's cable drop (r16 at z=-10)
+GRV = dict(d=10.0, cf=0.3, cb=0.3, rib=0.45, rib_u=21.0, ch=1.2)   # groove depth, front/back clearance, crush ribs, entry chamfer
+NECK_VIS = 30.0                          # neck showing above the collar, measured on its axis
+WALL = 2.0                               # least plastic between the groove and the cable hole
+NOTCH = dict(u=12.0, v0=2.5, back=5.5)   # centre of the back wall opened into the cable hole: the frame's bottom screw
+                                         # head (0,-62 -> 8.5 mm up the back) sits here, and cables drop straight in
+def setup(lean):
+    """Where the screen sits for a given lean. Z_O: the screen's bottom-front edge, ahead of the neck axis, as far back as
+    the cable hole allows. Y_O: its height, so the neck top sits NECK_VIS above the collar on the neck's axis."""
+    global NOW, th, s, c, Z_O, Y_O, LOC
+    NOW = lean; th = math.radians(lean); s, c = math.sin(th), math.cos(th)
+    Z_O = max(20.5, round(BORE['z'] + BORE['r'] + WALL + GRV['d']*s + (FT + GRV['cb'])*c + 0.15, 1))
+    Y_O = COLLAR_TOP + NECK_VIS - (GRV['d'] - Z_O*s)/c
+    LOC = np.array([[1, 0, 0, 0], [0, s, -c, -Z_O], [0, c, s, Y_O]], dtype=float)   # frame-local (u,v,w) -> print (X,Y,Z)
+setup(LEAN)
+def L2W(u, v, w):  return np.array([u, Y_O + v*c + w*s, Z_O - v*s + w*c])
+def P2W(V):        V = np.asarray(V, float); return np.stack([V[..., 0], V[..., 2], -V[..., 1]], -1)
+def lbox(u0, u1, v0, v1, w0, w1): return M.cube([u1-u0, v1-v0, w1-w0]).translate([u0, v0, w0])      # frame-local
+def lprism(pts_wv, u0, u1):              # 2D polygon in (w, v), extruded along u, frame-local
+    cs = CS([[(-w, v) for w, v in pts_wv]])           # (a=-w, b=v, e=u) -> proper rotation
+    R = np.array([[0, 0, 1, u0], [0, 1, 0, 0], [-1, 0, 0, 0]], dtype=float)
+    return M.extrude(cs, u1-u0).transform(R)
+def P(man): return man.transform(LOC)    # frame-local -> print frame
+
+def stand():
+    R = FOOT['r']                         # 0.6 mm chamfer on the bottom edge so first-layer squish can't make it too big for the ring
+    foot = (M.cylinder(0.6, R - 0.6, R, 160) + M.cylinder(FOOT['t'] - 0.6, R, R, 160).translate([0, 0, 0.6])).translate([0, 0, DECK_TOP])
+    neck = M.cylinder(80, NECK_R, NECK_R, 160).translate([0, 0, DECK_TOP + FOOT['t'] - 0.01])
+    body = foot + neck
+    O = np.array([0, -Z_O, Y_O]); n = np.array([0, s, c])                 # v-hat in print frame
+    body = body.trim_by_plane([0, -s, -c], -(O @ n + GRV['d']))            # slanted top, square to the screen
+    w0, w1 = -(FT + GRV['cb']), GRV['cf']
+    body = body - P(lbox(-80, 80, 0, GRV['d'] + 30, w0, w1))               # the groove the screen case drops into
+    for su in (-1, 1):                                                     # two crush ribs on the back wall
+        body = body + (P(lbox(su*GRV['rib_u']-1, su*GRV['rib_u']+1, 0.8, GRV['d']-1.6, w0, w0 + GRV['rib'])) ^ (foot + neck))
+    body = body - P(lbox(-NOTCH['u'], NOTCH['u'], NOTCH['v0'], GRV['d'] + 30, w0 - NOTCH['back'], w0 + 0.01))   # centre notch
+    d, ch = GRV['d'], GRV['ch']
+    body = body - P(lprism([(w1-0.01, d-ch), (w1-0.01, d+0.6), (w1+ch+0.6, d+0.6)], -80, 80))    # entry chamfers
+    body = body - P(lprism([(w0+0.01, d-ch), (w0-ch-0.6, d+0.6), (w0+0.01, d+0.6)], -80, 80))
+    body = body - M.cylinder(200, BORE['r'], BORE['r'], 96).translate([0, -BORE['z'], DECK_TOP - 1])
+    return body
+
+# ---------------- camera clip ----------------
+CAM = dict(flex=60.0, head=12.0, conn=8.0, w=11.5, neck=6.0, lens=8.5, thick=5.0)   # Pi Zero mini camera, maker's sizes [MEASURE]
+PI = dict(L=65.0, W=30.0, t=1.4, hole=(3.5, 3.5), csi_h=1.2, usb_x=41.4, pwr_x=54.0, hdmi_x=12.4, hdr_h=8.5)
+CLIP = dict(cl=0.2, pod_w=24.0, pod_d=8.0, pod_bot=124.5, top=2.4, pad=1.5, plate=2.4, plate_w=36.0, plate_bot=68.0,
+            pad_bot=121.0, so=2.0, pi_top=136.5, lens_v=133.0, pocket=(12.8, 126.5, 5.6), win=9.5)
+def rrect(wd, ht, r): return CS.square([wd - 2*r, ht - 2*r], True).offset(r, m3.JoinType.Round, 2, 48)
+def clip():
+    C = CLIP; cl = C['cl']; top0 = FH + cl; top1 = top0 + C['top']
+    wf0 = cl; wf1 = cl + C['pod_d']                                       # pod, in front of the face
+    wp0 = -(FT + cl); wp1 = wp0 - C['pad']; wp2 = wp1 - C['plate']           # pad touches the back; plate behind it
+    pod = M.extrude(rrect(C['pod_w'], top1 - C['pod_bot'], 4.0), C['pod_d']).translate([0, (top1 + C['pod_bot'])/2, wf0])
+    bridge = lbox(-C['pod_w']/2, C['pod_w']/2, top0, top1, wp2, wf1)
+    pl_h = top1 - C['plate_bot']
+    plate = M.extrude(rrect(C['plate_w'], pl_h, 4.0), C['plate']).translate([0, (top1 + C['plate_bot'])/2, wp2])
+    pad = lbox(-C['plate_w']/2 + 1, C['plate_w']/2 - 1, C['pad_bot'], top0, wp1, wp0)
+    body = pod + bridge + plate + pad
+    pw, pv0, pd = C['pocket']                                               # camera pocket (open toward the face)
+    body = body - lbox(-pw/2, pw/2, pv0, top0 + 0.8, wf0 - 0.01, wf0 + pd)
+    body = body - lbox(-6.2, 6.2, top0 - 0.01, top0 + 0.8, wp2 - 0.1, wf0 + 0.5)        # flex channel over the top edge
+    body = body - lbox(-6.4, 6.4, 137.5, top0 + 0.8, wp2 - 0.1, wp0 + 0.1)              # flex slot through pad and plate
+    lens = M.cylinder(C['pod_d'], C['win']/2, C['win']/2, 48).translate([0, C['lens_v'], wf0 + pd - 0.3])
+    cone = M.cylinder(1.4, C['win']/2, C['win']/2 + 1.4, 48).translate([0, C['lens_v'], wf1 - 1.39])
+    body = body - lens - cone
+    sv, su = 62.0 + FH/2, 0.0                                              # top frame screw (0, 62): head pokes into a hole
+    body = body - M.cylinder(C['pad'] + C['plate'] + 0.2, 4.0, 4.0, 40).translate([su, sv, wp2 - 0.1])
+    # Pi Zero 2 WH: portrait, camera socket up, parts side facing back; four standoffs with tapered pins
+    vb0 = C['pi_top'] - PI['L']; wb0 = wp2 - C['so']
+    for x in (PI['hole'][0], PI['L'] - PI['hole'][0]):
+        for y in (PI['hole'][1], PI['W'] - PI['hole'][1]):
+            uu, vv = y - PI['W']/2, vb0 + x
+            st = M.cylinder(C['so'] + 0.01, 2.5, 2.5, 32).translate([uu, vv, -C['so']])
+            pin = M.cylinder(PI['t'] + 1.8, 1.10, 1.42, 24).translate([uu, vv, -C['so'] - PI['t'] - 1.8])
+            body = body + (st + pin).translate([0, 0, wp2])
+    return body
+
+def pi_board():                          # review only: board, header, camera socket, USB ports, SD card
+    C = CLIP; wp2 = -(FT + C['cl']) - C['pad'] - C['plate']; wb1 = wp2 - C['so']; wb0 = wb1 - PI['t']
+    vb0 = C['pi_top'] - PI['L']; parts = {}
+    parts['board'] = lbox(-PI['W']/2, PI['W']/2, vb0, C['pi_top'], wb0, wb1)
+    parts['hdr'] = lbox(PI['W']/2 - 5.1, PI['W']/2 - 0.1, vb0 + 7.1, vb0 + 7.1 + 50.8, wb0 - 8.5, wb0)   # 2x20 header
+    parts['csi'] = lbox(-8.5, 8.5, C['pi_top'] - 3.0, C['pi_top'], wb0 - PI['csi_h'], wb0)
+    usb = [lbox(-PI['W']/2 - 1.0, -PI['W']/2 + 4.6, vb0 + x - 4.0, vb0 + x + 4.0, wb0 - 2.8, wb0) for x in (PI['usb_x'], PI['pwr_x'])]
+    usb.append(lbox(-PI['W']/2 - 0.5, -PI['W']/2 + 7.0, vb0 + PI['hdmi_x'] - 5.6, vb0 + PI['hdmi_x'] + 5.6, wb0 - 3.3, wb0))
+    parts['ports'] = M.batch_boolean(usb, m3.OpType.Add)
+    parts['sd'] = lbox(-6.0, 6.0, vb0 - 2.0, vb0 + 11.0, wb0 - 1.4, wb0)
+    return parts
+
+def camera_head():                       # review only: the camera end of the flex sitting in the pod
+    C = CLIP; wf0 = C['cl']; v1 = C['pocket'][1] + 0.5
+    head = lbox(-CAM['w']/2, CAM['w']/2, v1, v1 + CAM['head'], wf0 + 0.05, wf0 + 0.35)
+    holder = lbox(-CAM['lens']/2, CAM['lens']/2, C['lens_v'] - CAM['lens']/2, C['lens_v'] + CAM['lens']/2, wf0 + 0.35, wf0 + CAM['thick'] - 0.6)
+    glass = M.cylinder(0.8, 1.6, 1.6, 24).translate([0, C['lens_v'], wf0 + CAM['thick'] - 0.6])
+    return head + holder, glass
+
+def flex_path():
+    """Centre line of the flex, frame-local (u,v,w), from the Pi's camera socket to the top of the camera head."""
+    C = CLIP; wp0 = -(FT + C['cl']); wp2 = wp0 - C['pad'] - C['plate']; wc = wp2 - C['so'] - PI['t'] - PI['csi_h']/2
+    vt = FH + C['cl'] + 0.4; vh = C['pocket'][1] + 0.5 + CAM['head']
+    pts = [(0, C['pi_top'], wc), (0, 138.6, wc), (0, 139.6, wc + 1.0), (0, 139.6, wp0 - 0.4), (0, vt - 0.6, wp0 + 0.1),
+           (0, vt, wp0 + 1.2), (0, vt, -0.6), (0, vt - 0.6, C['cl'] + 0.6), (0, vh, C['cl'] + 0.25)]
+    L = sum(math.dist(pts[i], pts[i+1]) for i in range(len(pts)-1))
+    return pts, L
+
+def cable_paths():
+    """Illustrative cable runs, world coords: Pi USB, screen HDMI and screen USB down the back, the stand and the collar."""
+    def w(u, v, ww): return L2W(u, v, ww).round(2).tolist()
+    bz = -BORE['z']; yb = DECK_TOP - 30
+    down = lambda x: [[x, Y_O - 6, BORE['z'] + 2], [x, COLLAR_TOP, BORE['z']], [x, Y0 + 6*T, BORE['z'] - 2],
+                      [x, Y0 + 6*T, -h.R - 4], [x, Y0 + 2*T, -h.R - 9], [x*1.4, 20, -h.R - 8]]
+    C = CLIP; wp2 = -(FT + C['cl']) - C['pad'] - C['plate']; wb0 = wp2 - C['so'] - PI['t']; vb0 = C['pi_top'] - PI['L']
+    pi = [w(-PI['W']/2 - 6, vb0 + PI['usb_x'], wb0 - 1.4), w(-PI['W']/2 - 14, vb0 + PI['usb_x'] - 8, wb0 + 2),
+          w(-12, 70, -FT - 3.5), w(-5, GRV['d'] + 4, -FT - 3.0)] + down(-5)
+    hdmi = [w(FW/2 + 2, 70.5 + 44.5, -9.0), w(FW/2 + 9, 70.5 + 40, -12.0), w(FW/2 - 6, 70.5 + 18, -FT - 4.0),
+            w(30, 30, -FT - 3.6), w(4, GRV['d'] + 4, -FT - 3.0)] + down(4)
+    usb = [w(FW/2 + 2, 70.5 + 11, -9.0), w(FW/2 + 7, 70.5 + 6, -12.0), w(FW/2 - 10, 70.5 - 12, -FT - 3.8),
+           w(22, 26, -FT - 3.4), w(0, GRV['d'] + 4, -FT - 3.0)] + down(0)
+    return dict(pi=pi, hdmi=hdmi, usb=usb)
+
+# ---------------- checks ----------------
+def checks(S, K):
+    out = {}
+    assert S.status() == m3.Error.NoError and K.status() == m3.Error.NoError
+    out['stand_genus'] = S.genus(); out['clip_genus'] = K.genus()
+    # 1. foot fits ring 11's opening
+    ring_open = h.FOOT_R + h.LOC_CLR
+    out['foot_clearance_mm'] = round(ring_open - FOOT['r'], 2); assert out['foot_clearance_mm'] >= 0.5
+    # 2. cable hole sits inside the collar's cable drop
+    assert math.hypot(0, BORE['z'] - h.HOLE['z']) + BORE['r'] <= h.HOLE['r'] + 1e-6, 'bore pokes outside the collar cable drop'
+    # 3. plastic between groove and cable hole, everywhere up the groove
+    worst = 1e9
+    for v in np.linspace(0, GRV['d'], 21):
+        zf = Z_O - v*s - (FT + GRV['cb'])*c                                # groove back face, world z
+        worst = min(worst, zf - (BORE['z'] + BORE['r']))
+    out['groove_to_bore_wall_mm'] = round(worst, 2); assert worst >= WALL - 1e-6
+    # 4. groove front wall exists across the middle of the screen
+    zf_top = Z_O - GRV['d']*s + GRV['cf']*c
+    out['front_wall_span_mm'] = round(2*math.sqrt(NECK_R**2 - zf_top**2), 1)
+    out['front_wall_thick_mm'] = round(NECK_R - zf_top, 1)
+    # 5. neck heights
+    yplane = lambda z: Y_O + (GRV['d'] + (z - Z_O)*s)/c
+    out['neck_front_mm'] = round(yplane(NECK_R) - COLLAR_TOP, 1); out['neck_back_mm'] = round(yplane(-NECK_R) - COLLAR_TOP, 1)
+    # 6. screen: visible border above the neck, height, cartridge clearance
+    out['border_above_neck_mm'] = round((FH - f.F['win'][1])/2 - GRV['d'], 1)
+    top = L2W(0, FH + CLIP['cl'] + CLIP['top'], -FT/2); out['total_height_mm'] = round(top[1], 1); out['total_height_in'] = round(top[1]/25.4, 2)
+    bot = L2W(0, 0, 0); out['screen_bottom_above_cartridge_mm'] = round(bot[1] - (h.SLOT_FLOOR + h.CART[2]), 1)
+    # 7. pod stays inside the top border (does not cover the picture)
+    out['pod_gap_to_picture_mm'] = round(CLIP['pod_bot'] - (FH/2 + f.F['win'][1]/2), 1); assert out['pod_gap_to_picture_mm'] >= 3
+    # 8. flex length
+    pts, L = flex_path(); need = L + CAM['head'] + CAM['conn']
+    out['flex_needed_mm'] = round(need, 1); out['flex_spare_mm'] = round(CAM['flex'] - need, 1); assert need <= CAM['flex'] - 2
+    # 9. Pi stays clear of the frame back and the display board recess
+    out['pi_gap_to_frame_back_mm'] = round(CLIP['pad'] + CLIP['plate'] + CLIP['so'] + CLIP['cl'], 1)
+    # 10. tipping (Yoga 0.6 kg per Lenovo; others estimated)
+    parts = [(0.60, 24.3, 0.0), (0.126, (Y0 + COLLAR_TOP)/2, 0.0), (S.volume()*1.24e-6*0.45, 92.0, 0.0),
+             (0.32, *L2W(0, FH/2, -FT/2)[1:]), (0.025, *L2W(0, FH - 30, -FT - 12)[1:])]
+    m = sum(p[0] for p in parts); yc = sum(p[0]*p[1] for p in parts)/m; zc = sum(p[0]*p[2] for p in parts)/m
+    edge = -55.0; restore = m*9.81*(zc - edge)/1000
+    def push(v):
+        P = L2W(0, v, 0); arm = c*P[1] - s*(P[2] - edge)
+        return restore/(arm/1000)
+    out['mass_kg'] = round(m, 2); out['com'] = (round(yc, 1), round(zc, 1))
+    out['tip_push_N'] = dict(top=round(push(FH), 1), middle=round(push(FH/2), 1), picture_bottom=round(push(FH/2 - 44), 1))
+    out['stand_g'] = round(S.volume()*1.24e-3*0.45); out['clip_g'] = round(K.volume()*1.24e-3)
+    return out
+
+def tm(man, world=True):
+    me = man.to_mesh(); V = np.array(me.vert_properties)[:, :3]; F = np.array(me.tri_verts)
+    return trimesh.Trimesh(P2W(V) if world else V, F, process=False)
+
+def cs_from(g):
+    from shapely.geometry.polygon import orient
+    polys = list(g.geoms) if g.geom_type == 'MultiPolygon' else [g]; cont = []
+    for p in polys:
+        p = orient(p, 1.0); cont.append(np.array(p.exterior.coords)[:-1]); cont += [np.array(r.coords)[:-1] for r in p.interiors]
+    return CS(cont)
+def frame_layers():
+    """The screen case as built: lip, two glass layers, board layer with the port bay, keeper with the port bay."""
+    bay = sbox(f.pw - 1, -14.0, 200, 58.0)
+    L4b = f.L4 - bay; K2 = f.outer - f.keep_open - bay - f.clr
+    out = []
+    for g, k in ((f.L1, 0), (f.L23, 1), (f.L23, 2), (L4b, 3), (K2, 4)):
+        out.append(M.extrude(cs_from(g), T - 0.02).translate([0, FH/2, -T*(k+1) + 0.01]))
+    fr = M.batch_boolean(out, m3.OpType.Add); assert fr.volume() > 1000; return fr
+
+def payload():
+    """Review model. Frame-local parts (screen case, clip, Pi, camera) are packed in (u,v,w) and placed in the page with
+    rotation.x = -lean at (0, Y_O, Z_O). The stand and the cable runs change with the lean, so there is one per lean."""
+    D = {}
+    D['yoga'] = h.pack(h.ext(h.disc(h.YOGA['R']), 0.6, h.YOGA['H'] - 0.6))
+    for i, (n, g) in enumerate(h.STACK): D[f'c{i+1}'] = h.pack(h.ext(g, Y0 + T*i, T - 0.12))
+    D['cart'] = h.pack(h.ext(sbox(-h.CART[0]/2, h.ZB + 0.3, h.CART[0]/2, h.ZB + 0.3 + h.CART[1]), h.SLOT_FLOOR, h.CART[2]))
+    D['nfc'] = h.pack(h.ext(sbox(-h.NFC['w']/2, h.NFC['z0'] + 0.4, h.NFC['w']/2, h.NFC['z0'] + 0.4 + h.NFC['l']), Y0 + 0.3, 1.6))
+    K = clip(); D['clip'] = h.pack(tm(K, world=False))
+    D['frame'] = h.pack(tm(frame_layers(), world=False))
+    disp = lbox(-82.0, 82.0, FH/2 - 54.0, FH/2 + 54.0, -10.0, -2.6)
+    heads = [M.cylinder(2.4, 3.0, 3.0, 24).translate([x, y + FH/2, -FT - 2.4]) for x, y in f.F['screws']]
+    D['disp'] = h.pack(tm(disp, world=False)); D['screws'] = h.pack(tm(M.batch_boolean(heads, m3.OpType.Add), world=False))
+    for k, v in pi_board().items(): D['pi_' + k] = h.pack(tm(v, world=False))
+    hd, gl = camera_head(); D['cam'] = h.pack(tm(hd, world=False)); D['glass'] = h.pack(tm(gl, world=False))
+    pts, L = flex_path()
+    leans = {}
+    for lean in LEANS:
+        setup(lean); S = stand(); info = checks(S, K)
+        D[f'stand{int(lean)}'] = h.pack(tm(S))
+        cam = L2W(0, CLIP['lens_v'], CLIP['cl'] + CLIP['pod_d'])
+        leans[str(int(lean))] = dict(th=th, YO=round(Y_O, 2), ZO=Z_O, cables=cable_paths(), info=info, cam=cam.round(1).tolist())
+    setup(LEAN)
+    meta = dict(leans=leans, lean=int(LEAN), FH=FH, FT=FT, n=len(h.STACK), collar_top=COLLAR_TOP, deck=DECK_TOP,
+                flex=[list(map(float, p)) for p in pts], scr=[0, FH/2, 0.25], win=list(f.F['win'][:2]), neckvis=NECK_VIS)
+    return D, meta
+
+def export(out='/home/claude/robot/fab/stand1-held'):
+    """Print files for the 15 degree version. Held until Jason signs off."""
+    os.makedirs(out, exist_ok=True); setup(LEAN)
+    s_ = tm(stand(), world=False); s_.apply_translation([0, 0, -DECK_TOP]); assert s_.is_watertight; s_.export(f'{out}/stand1-stand.stl')
+    k_ = tm(clip(), world=False)                                        # clip printed upside down: top of the bridge on the bed
+    k_.apply_transform(trimesh.transformations.rotation_matrix(-math.pi/2, [1, 0, 0])); k_.apply_translation(-k_.bounds[0])
+    assert k_.is_watertight; k_.export(f'{out}/stand1-camera-clip.stl')
+    return s_.extents.round(1).tolist(), k_.extents.round(1).tolist()
+
+if __name__ == '__main__':
+    D, meta = payload()
+    for k, v in meta['leans'].items(): print(k, 'deg', 'ZO', v['ZO'], 'YO', v['YO'], v['info'])
+    print('stl extents', export())
+    os.makedirs('/home/claude/robot/stand', exist_ok=True)
+    json.dump(dict(meta=meta, parts=D), open('/home/claude/robot/stand/parts.json', 'w'))
+    print('payload MB', round(sum(len(v) for v in D.values())/1e6, 2))
