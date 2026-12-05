@@ -280,6 +280,12 @@ Jason decided this in chat with Claude. Software should read this before plannin
 - **Software note (for Codex):** the Facecam is a standard UVC webcam on Windows, plugged straight into a USB 3 port on
   the Yoga. No microphone; the Yoga's own mics stay in use. Fixed focus, sharpest from 30 to 120 cm. Real capture stays
   behind the pairing gate.
+- **Software note (for Codex), 5 Dec:** what the Yoga Mini itself can sense (Lenovo's spec sheet plus press coverage):
+  two microphones, one 2 W speaker, Wi-Fi Sensing human presence detection (wakes the PC when someone moves nearby), an
+  accelerometer Lenovo uses for tap and pick-up gestures, a touch panel on its top (now covered by the collar), a light
+  on its underside, and a fingerprint reader in the power button. No camera and no ambient light sensor. Worth checking:
+  whether a Windows app can read the presence sensing and the accelerometer (wake when someone walks in, notice bumps),
+  and whether Lenovo's tap gestures fire when someone taps the 7-inch touch screen.
 - **Locked (Jason):** microphones: test the Yoga's own two front mics first (GPT-Live already uses them). If they struggle
   across the kitchen, add his RØDE VideoMicro tucked into the camera pod beside the lens (pod gets wider, no red shock
   mount), cabled down the neck to the Yoga's side headset jack through a TRS-to-TRRS adapter such as the RØDE SC4.
