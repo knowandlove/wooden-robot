@@ -1,41 +1,51 @@
-# Wooden Robot — Hardware Contract v1.5
+# Wooden Robot — Hardware Contract v2.0
 **Owner: Claude (hardware). Software agents: read only.**
 
-This is the source of truth for hardware. Everything described here is already
-designed, ordered, cut in wood, or glued. Software is built on top of it.
+This is the source of truth for hardware. Everything described here is owned,
+cut, printed or measured. Software is built on top of it.
 
 If something here is wrong or blocks you, raise it in `REQUESTS.md` — do not
 quietly design around it. See `AGENTS.md` for how the repo is divided.
 
 ### Changelog
-- **v1.5** (4 Dec 2026) — Jason's Lenovo mini PC is available to dedicate to the
-  robot as a helper or a stronger brain (§2). Not assigned yet; the Pi 5 stays
-  the brain until Jason decides otherwise.
-- **v1.4** (4 Dec 2026) — base signed off. Records where each board lives and
-  what runs through the turning joint (§3). No battery: always plugged in.
-- **v1.3** (4 Dec 2026) — a Pi Zero 2 WH is in hand. The face test on the real
-  Zero replaces the Pi 5 stand-in as the deciding measurement (§2).
-- **v1.2** (3 Dec 2026) — screen orientation corrected: as assembled, the
-  picture is upright with no software rotation. Added the dev machine in §2.
-- **v1.1** (3 Dec 2026) — moved into the shared repo. Reporting now happens
-  through `REQUESTS.md` and pull requests rather than copy-paste.
-- **v1.0** (3 Dec 2026) — first version.
+- **v2.0** (5 Dec 2026) — rewritten for the final layout Jason chose on 5 Dec.
+  One computer now: the Lenovo Yoga Mini under the robot, on Windows 11.
+  Dropped: the Pi Zero head and Pi 5 brain, the half-dome, the turntable and
+  both servos, the reSpeaker mic array and speaker, the LED strip and the Pi
+  camera. Added: the Elgato Facecam over USB, the PN532 reader over UART through
+  a USB serial adapter, and the Yoga's own mics, speaker and sensors. The GPIO
+  pin map is gone: nothing is wired to GPIO.
+- v1.0 to v1.5 (3–4 Dec 2026) — the Pi-based half-dome design. Kept in git
+  history.
 
 ---
 
 ## 1. What the robot is
 
-A wooden smart-home desk robot, roughly 8 inches deep. A 7-inch screen in a thick
-basswood frame is the face. Behind it, a 200 mm louvred wooden half-dome made of
-18 stacked laser-cut rings. The whole head sits on a black cylindrical turntable
-base that can pan and tilt.
+A wooden smart-home countertop robot, about 13 in (329 mm) tall with its hat.
+From the bottom up:
 
-The interaction gimmick: **wooden cartridges**. A 40 × 65 × 15 mm basswood
-cartridge with an NFC sticker inside slides into a slot in the front of the base
-and snaps in on magnets, with 22 mm left sticking out. Each cartridge puts the
-robot into a different mode. Jason hand-paints the labels. This is the part of
-the project he cares most about — "form factor and novelty while interacting with
-it are most important." Speaker quality is explicitly low priority.
+- **The Yoga Mini** — a 130 mm aluminium puck, 48.6 mm tall. The robot's only
+  computer.
+- **The collar** — 11 stacked laser-cut basswood rings (28 mm), held on the
+  Yoga's top with click-together Command strips. It holds the cartridge slot and
+  the NFC reader.
+- **The neck** — a 62 mm black printed column standing in the collar's top ring,
+  behind the screen.
+- **The screen case** — the 7" touchscreen in its thick basswood frame, hung on
+  the neck and leaning back 15°.
+- **The camera pod** — a black printed pod on the screen's top edge holding
+  Jason's Elgato Facecam, only the lens showing, centred. It wears a little black
+  top hat held on by a magnet.
+
+Nothing moves. There are no motors. A turning neck may come later; that would be
+a new contract version first.
+
+The interaction gimmick: **wooden cartridges**. A 40 × 65 × 12.7 mm basswood
+cartridge (five 2.54 mm layers) with an NFC sticker inside slides into the slot
+in the front of the collar and snaps in on magnets, with 22 mm left sticking
+out. Each cartridge puts the robot into a different mode. Jason hand-paints the
+labels. This is the part he cares most about.
 
 The design standard is "like Apple or Meta would design it." That applies to the
 software too: the face and the interactions should feel considered, not like a
@@ -43,203 +53,134 @@ hobby project.
 
 ---
 
-## 2. LOCKED — the two computers
+## 2. LOCKED — the computer
 
-There are two computers and they are **not** interchangeable.
+| | |
+|---|---|
+| Model | Lenovo Yoga Mini i Gen 11, 01IPH11 (91E60001UT) |
+| OS | Windows 11. Smart App Control stays on. |
+| Ports used | HDMI (screen), USB (screen touch), a USB 3 port, either USB-C 10 Gbps or Thunderbolt (Facecam), USB (NFC serial adapter) |
+| Built in | 2 microphones, one 2 W speaker, Wi-Fi Sensing presence detection, an accelerometer (senses taps on the case), an LED strip in the vent ring underneath, a fingerprint reader in the power button |
+| Not built in | camera, ambient light sensor, touch panel on top |
 
-| | **head** | **brain** |
-|---|---|---|
-| Board | Raspberry Pi Zero 2 WH | Raspberry Pi 5 (4 GB) |
-| Where | inside the robot's head | anywhere in the house with power + Wi-Fi |
-| CPU/RAM | 4 × A53 @ 1 GHz, **512 MB** | 4 × A76 @ 2.4 GHz, 4 GB |
-| Owns | screen, camera, mic array, speaker, servos, LEDs, NFC | wake word, speech-to-text, the language model call, text-to-speech, face recognition, smart home |
-| Talks to | the brain, over the home network | the head, over the home network |
-
-**Why:** nothing bulky has to live in the wooden head, and the head stays cool.
-The cost is a network hop between the two, and a very small computer driving a
-1024 × 600 screen.
-
-### Dev machine (as of 3 Dec 2026)
-The Pi 5 is freshly imaged with Raspberry Pi OS 64-bit (desktop), hostname
-`robot`, SSH and Raspberry Pi Connect on, 4 GB RAM, 230 GB card. The 7" screen
-is connected to it in its wooden frame. The boot service is installed: the app
-and the full-screen face start on power-up.
-
-A **Pi Zero 2 WH** (header fitted) is also in hand, not set up yet. It needs its
-own microSD card, and it reaches the screen through the flat HDMI ribbon (on
-order), whose kit includes the Zero's mini-HDMI plug. Until that arrives, the
-Pi 5 stands in for the head. **Once the Zero can drive the screen, the face test
-on the real Zero is the deciding measurement; the Pi 5 cgroup run is only an
-early indicator.**
-
-### Also available: a dedicated mini PC (not assigned yet)
-Jason can dedicate a Lenovo Yoga Mini (Intel Core Ultra 5 325, 8 cores, 16 GB
-RAM, NPU rated 47 TOPS, 2.5 GbE and Wi-Fi 7, 130 × 130 × 49 mm) to the robot.
-It ships with Windows 11 Home. It cannot replace the Zero: the screen, camera,
-mic and motors are wired to the computer inside the head. It could take over or
-help the brain (local speech, faces, offline behaviour) if that earns its place.
-Propose it in `DECISIONS.md` with the reason; Jason decides.
-
-### The 512 MB problem — read this before you design anything
-
-The head has 512 MB of RAM and a 1 GHz A53. Running Chromium in kiosk mode to
-display the face is the obvious approach and may well be too heavy. **Treat
-"how does the face get drawn on the head" as the first thing you solve, and
-prove it with a measurement, not an opinion.** Options, roughly in order of how
-much we'd like them:
-
-1. Chromium kiosk rendering the existing `face.html`. Easiest, reuses what
-   exists, probably the heaviest. Measure RAM and frame rate before committing.
-2. A small native app drawing the same face directly to the framebuffer or via
-   SDL2 — Python or C. Much lighter, more work, loses the web tooling.
-3. Something else you propose.
-
-Whatever you pick, the face must stay smooth. A stuttering face reads as broken
-in a way a slow answer does not.
+- Everything runs on the Yoga: face, voice (GPT-Live), camera, NFC, cartridges.
+- The Raspberry Pi 5 and the Pi Zero 2 WH are **not** part of this robot. They
+  are kept for future auxiliary bots.
+- Whether an app can read the presence sensing and the taps, or drive the
+  underside light, is unverified (§8).
 
 ---
 
-## 3. LOCKED — hardware attached to the head
+## 3. LOCKED — hardware attached to the Yoga
 
-Everything below is ordered or owned. Do not assume other hardware exists.
+Everything below is owned or being bought. Do not assume other hardware exists.
 
 | Part | How it connects | Notes |
 |---|---|---|
-| Hosyond 7" IPS touchscreen, 1024 × 600 | mini-HDMI (flat 20-pin FPC ribbon) + micro-USB for touch and power | GT911 capacitive touch. As assembled on 3 Dec the picture is **upright with no software rotation**. Keep rotation as one config setting anyway, in case the board is ever refitted the other way. Backlight is a hardware switch — no software dimming. |
-| Unistorm Pi Zero camera, 5 MP, 72° | CSI ribbon, ~2 in long | Mounted in the gap between two dome rings. The short cable means the Zero sits directly behind it. |
-| reSpeaker Flex XVF3800 Circular-4 | USB-C to the Zero, via the USB hub HAT | Two boards joined by a 20 cm ribbon: a 73 mm circular 4-mic array in the top of the dome, core board lower down. Echo cancellation, beamforming and **direction of arrival** all run on the board. Has a built-in 5 W speaker amp and a hardware mute button with LED. |
-| Mono enclosed speaker, 4 Ω 5 W | 2-pin JST into the reSpeaker core board | Not separately amplified. Do not plan for one. |
-| 2 × Waveshare ST3215 serial bus servo, 12 V, 30 kg·cm | daisy-chained to a Waveshare Bus Servo Adapter (A), which takes a UART from the Zero | One pans the head, one tilts it. Serial bus protocol, addressable, with position feedback. |
-| PN532 NFC reader, V3 red board | I2C (proposed, see §4) | **Lives in the base, under the cartridge slot** — not in the head. Its wires cross the rotating joint. |
-| SK6812 RGBW LED strip, warm white, ~30 LEDs | one data line through a 74AHCT125 level shifter | Glows through the louvres between the dome rings. |
-| Waveshare USB HUB HAT (B) | presses onto the USB pads under the Zero | Adds USB ports for the touchscreen and the mic array. |
+| Hosyond 7" IPS touchscreen, 1024 × 600 | flat HDMI cord to the Yoga's HDMI port; micro-USB to a Yoga USB port for touch and power | GT911 capacitive touch. Picture upright, no software rotation (keep rotation as one setting anyway). Backlight is a hardware switch: no software dimming. |
+| Elgato Facecam (original, 10WAA9901) | USB-C cable straight into a USB 3 port. No hub and no extension (Elgato's rule). | Standard UVC webcam: 1080p60 uncompressed, fixed focus 30–120 cm, 82° diagonal, no microphone. Blue status LED on the front, left of the lens; it shows through a pinhole in the pod. Elgato's Camera Hub can set it to light while streaming (default), always on or always off. |
+| The Yoga's two microphones and speaker | built in | GPT-Live uses them today. If they struggle across the kitchen, a RØDE VideoMicro goes in the pod, cabled to the Yoga's 3.5 mm jack through a TRS-to-TRRS adapter. Jason decides after his mic test. |
+| PN532 NFC reader, V3 red board | UART (HSU) mode: both mode switches OFF. Four wires to a USB-to-TTL serial adapter (CP2102, being bought), plugged into a Yoga USB port. | Shows up as a Windows COM port, 115200 baud. Wiring: SDA is the board's TX → adapter RX; SCL is the board's RX → adapter TX; VCC → 5V; GND → GND. Lives in the collar's reader pocket, right under the cartridge slot. A loaded cartridge's sticker sits about 6–8 mm above it. |
+| NFC stickers | inside each cartridge | Jason has them (type and size to confirm). The reader came with a card or fob for testing. |
 
-### Where things live (LOCKED, 4 Dec)
-- **Base (does not turn):** the PN532 reader in a tunnel right under the cartridge
-  slot; the Pololu 5V board and the bus servo adapter on the floor at the back; the
-  12V socket in the back wall; the pan servo straight under the centre, turning the
-  head directly with no gears.
-- **Turning joint:** one cable bundle coils around the centre post, so the head can
-  turn ±90° without strain. It carries 5V and ground up to the head, the UART pair
-  between the Zero and the servo adapter, the I2C pair between the Zero and the
-  reader, and the servo bus (12V, ground, data) up to the tilt servo. That is about
-  nine wires, and the I2C run is roughly 30 cm long.
-- **Head:** everything else in §3.
+### Where things live (LOCKED, 5 Dec)
+- **Yoga:** on the counter, on its own foot. Its vents and light are underneath
+  and stay clear.
+- **Collar, rings 1 to 11 from the bottom:** 1–2 reader pocket; 3 floor; 4–9 the
+  cartridge slot, with 2 magnets at the back of the slot in rings 5–7; 10 solid
+  deck; 11 top ring that locates the neck's foot. A 32 mm hole runs down through
+  every ring, and a tunnel out the back (rings 4–9) carries the cables to the
+  Yoga's ports.
+- **Neck:** a 28 mm cable hole down its middle and a channel at the top. The
+  screen case hangs on its own bottom middle screw through a keyhole in the
+  neck's plate, and rests on a hidden shelf.
+- **Pod:** on the screen's top edge, open at the back for the cable and for air.
+- **Cables:** HDMI, screen USB, Facecam USB-C and the NFC adapter's wires all run
+  down the neck, through the collar's centre hole and out the back tunnel.
 
 ### Power (LOCKED)
-One 12 V 5 A barrel jack into the back of the base (no battery; the robot is always plugged in) → a Pololu D36V50F5 regulator makes
-5 V at 5.5 A for the Zero, screen, mic and LEDs. The servos run on the 12 V rail
-directly through the bus adapter. **Total 5 V budget is about 5.5 A and the LED
-strip can eat a lot of it** — 30 RGBW LEDs at full white is roughly 1.8 A.
-Keep a software brightness cap and say what you set it to.
+The Yoga's own USB-C power adapter. The screen, Facecam and NFC reader all run
+on USB power from the Yoga. No battery, no 12 V rail, no regulator boards.
 
-### Rotation limit (LOCKED)
-The head pans about **±90°**, not continuously. There is no slip ring. Cables
-cross the joint in a service loop. **Never command a continuous rotation**, and
-make the pan limit a constant in one place so we can tighten it after assembly.
+### Motion (LOCKED)
+None. Do not plan for pan, tilt or a turning head.
 
 ---
 
-## 4. PROPOSED — pin map on the head
+## 4. Wiring
 
-This is my proposal, not yet soldered. Push back now if it is wrong, because
-Jason builds the wiring harness from it and changing it later means re-making
-cables.
-
-| Pi Zero pin | GPIO | Goes to |
-|---|---|---|
-| 3 | GPIO2 / I2C SDA | PN532 SDA (long run down to the base) |
-| 5 | GPIO3 / I2C SCL | PN532 SCL |
-| 8 | GPIO14 / UART TX | Bus Servo Adapter RX |
-| 10 | GPIO15 / UART RX | Bus Servo Adapter TX |
-| 12 | GPIO18 / PWM0 | 74AHCT125 input → SK6812 data |
-| 1, 17 | 3.3 V | PN532 power, level shifter reference |
-| 2, 4 | 5 V | LED strip (from the regulator, not the Zero) |
-| 6, 9, 14, 20, 25, 30, 34, 39 | GND | common ground everywhere |
-
-Things to check and report on:
-- `rpi_ws281x` on GPIO18 uses the PWM peripheral. Confirm it does not fight
-  anything else we need. Analog audio is unused, so that conflict does not apply.
-- The PN532 V3 board selects I2C / SPI / UART with DIP switches. I2C is proposed
-  for wire count. If I2C over roughly 300 mm through a moving joint worries you,
-  say so — UART (HSU) is the robust alternative but needs the Zero's second UART.
-- Does the USB HUB HAT (B) physically block the 40-pin header? **Unverified.**
-  Flag it; Jason can photograph it when it arrives.
+The only wiring Jason solders is the reader's four wires (table in §3). Nothing
+uses GPIO.
 
 ---
 
-## 5. What already exists
+## 5. Physical build status (5 Dec 2026)
 
-`face.html` — a self-contained 1024 × 600 animated face, no dependencies, written
-by Claude. Four moods (neutral, sun, moon, note). The eyes follow pointer and
-touch, it blinks, hops, shows surprise, tapping cycles the mood, and it
-auto-looks around after 3 seconds idle. It is a starting point and a reference
-for the visual language, **not** a finished product. You own it now. If you
-replace it with a native renderer, keep the feel.
-
-Nothing else in software exists yet. There is no install script, no service, no
-protocol, no wake word, nothing on the Pi 5.
+- Screen case: built, and showing the face from the Yoga over HDMI and USB.
+- Collar: rings cut, and the reader fits its pocket. Glue-up and mounting are
+  next (Jason has an assembly guide).
+- Neck and top hat: signed off, print files sent.
+- Camera pod: measured from the real Facecam. A fit-test print comes before the
+  full pod.
+- USB-to-TTL adapter: being bought.
+- Cartridges: cut earlier; they still need a pocket for the NFC sticker.
 
 ---
 
 ## 6. What you own
 
-Everything above the hardware line:
+Everything above the hardware line, all on the Yoga:
 
-1. **Head software** — OS setup, display rotation, the face renderer, servo
-   control, LED control, NFC reading, camera capture, audio in/out, and the
-   service that runs it all on boot.
-2. **Brain software** — wake word, speech-to-text, the language model call,
-   text-to-speech, face recognition, smart home control.
-3. **The protocol between them.** Your design. It has to survive the brain being
-   rebooted, the Wi-Fi dropping, and the head starting first.
-4. **The cartridge system.** Each NFC tag maps to a mode. Design how modes are
-   defined, stored and added, so Jason can make a new cartridge without editing
-   code. He will hand-paint labels and expects to add cartridges over time.
-5. **Install and recovery.** One command to set up a fresh SD card. Jason will be
-   doing this himself, possibly more than once, possibly at 11 pm.
-6. **Offline behaviour.** What the robot does when the internet is down. It should
-   degrade gracefully, not hang.
+1. **The face** — renderer, moods, touch.
+2. **Voice** — GPT-Live through the Yoga's mics and speaker.
+3. **Camera** — Facecam capture, and whatever the camera is for (face
+   recognition was the original intent).
+4. **NFC and the cartridge system** — reading the reader's COM port; each tag
+   maps to a mode, and Jason adds cartridges without editing code. He
+   hand-paints labels and expects to add cartridges over time.
+5. **The Yoga's sensors and light**, if Windows lets an app use them (§8).
+6. **Startup, install and recovery** on Windows. Jason may be doing this himself,
+   possibly at 11 pm.
+7. **Offline behaviour.** Degrade gracefully when the internet is down; never
+   hang.
 
 ### Decisions that are yours, not mine
-Language, framework, which speech engines, which language model, local versus
-cloud, how the protocol works, how modes are stored. I have opinions but no
-authority here. Earlier research (now partly stale) leaned toward: openWakeWord,
-Moonshine for speech-to-text, Piper for text-to-speech, Claude Haiku for
-conversation, OpenCV YuNet + SFace for faces, Home Assistant for the house. Treat
-that as a starting list to challenge, not a decision.
+Language, framework, speech engines, models, local versus cloud, how modes are
+stored. Locked choices live in `DECISIONS.md`.
 
 ---
 
 ## 7. What you must not do
 
-- **Do not change hardware.** Not the parts, not the pins, not the power, not the
-  physical layout. If software needs a change, raise a Hardware Request.
-- **Do not assume parts exist** that are not in §3. There is no accelerator, no
-  second screen, no microphone other than the reSpeaker, no amplifier.
-- **Do not design for continuous head rotation.** ±90°.
-- **Do not plan anything that needs the head to be opened often.** The dome is
-  18 glued rings on threaded rod. Getting inside is a real job. Everything must
-  be updatable over the network.
+- **Do not change hardware.** Not the parts, the ports, the power or the layout.
+  If software needs a change, raise a request.
+- **Do not assume parts exist** that are not in §3: no servos, no LED strip, no
+  second screen, no extra microphones (the RØDE only if Jason adds it), no Pi in
+  this robot.
+- **Do not plan any motion.**
 - **Do not let the face stutter** to buy a feature.
+- **Security (Jason's rules):** keep Smart App Control and command approvals on.
+  Admin steps are Jason's to run or approve. The robot app stays on 127.0.0.1
+  until a login or pairing step exists, and pairing comes before real camera or
+  mic use. No passwords, keys or secrets in this public repo or in chat. No
+  remote access from outside the home network. Never merge your own pull
+  request.
 - **Do not give Jason a 400-line file with no explanation.** Small steps, show
   the diff, say why.
 
 ---
 
-## 8. Open questions — answer these early
+## 8. Open questions
 
-1. Can the Zero 2 W drive the face at 1024 × 600 smoothly? With what renderer?
-   **This is the highest risk in the project.** Measure it.
-2. How does the head talk to the brain, and what happens when it can't?
-3. Does speech-to-text run on the brain, or go to the cloud? What is the real
-   delay from end of speech to first spoken word?
-4. Do we use Home Assistant? Jason is on Google Home today and is open to
-   switching, but that is a household decision, not a technical one. Raise it as
-   a question for him, with the cost.
-5. How are cartridge modes defined so he can add one without code?
-6. What does the robot do with the camera? Face recognition was the original
-   intent. Confirm it earns its place.
+1. Can an app read the Yoga's Wi-Fi presence sensing and its tap sensor, and set
+   the underside light (Windows Dynamic Lighting)? Does tapping the touchscreen
+   toggle the light by accident? (Codex is checking.)
+2. NFC range through the collar on the Yoga's aluminium top. Test with the
+   reader's card or fob on top of the collar, where a cartridge sits. If reads
+   are weak, a thin ferrite sheet goes under the reader.
+3. Do the Yoga's mics hear well enough across the kitchen? (Jason's mic test.)
+4. How are cartridge modes defined so Jason can add one without code?
+5. What exactly does the robot do with the camera?
 
 ---
 
@@ -279,4 +220,4 @@ These are his stated preferences. They apply to you too.
 
 ---
 
-*End of contract v1.0. Hardware questions go to Claude via Jason.*
+*End of contract v2.0. Hardware questions go to Claude via Jason.*
