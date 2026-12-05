@@ -205,3 +205,18 @@ Jason decided this in chat with Claude. Software should read this before plannin
 - Jason asked for the power button to stay reachable: there is a window in body ring 4 on the right side.
 - Software note: the underside light might be controllable through Windows Dynamic Lighting (unconfirmed). If it is,
   the face states (listening, thinking, speaking) could drive it. Jason is checking Settings > Personalization > Dynamic Lighting.
+
+### Printed hardware — 4 Dec 2026 (hardware, Claude with Jason)
+
+- **Locked (Jason):** no metal rods, nuts, washers or rubber feet in the head or the body. Every spacer has a
+  threaded peg that goes through a ring's 6.6 mm hole and screws into the spacer above it, clamping that ring.
+  Printed bolts start each chain (hex head in the body's foot pockets; in front of head ring 1, behind the screen
+  frame). Printed knobs end it (on the body cap; on the head's back cap). See `hardware/cad/printed_hw.py`.
+- **Locked (Jason):** the knobs are matte black. Body knobs are 12 mm; head knobs are 10 mm because the head's
+  lower rods sit 6.4 mm from the back cap's edge.
+- The laser cut files do not change. The plain spacers already printed for the head are no longer used.
+- Threads: right-hand, 2 mm pitch, peg 6.2 mm across, 0.3 mm clearance in the sockets. A small thread test print
+  comes first; the clearance changes only if that test says so.
+- The body now sits flat on the desk: nothing sticks out underneath.
+- Assembly note: the head's ring stack is screwed together first, then set into the head plate. If a tab near the
+  back is tight in its slot, sand it lightly.
