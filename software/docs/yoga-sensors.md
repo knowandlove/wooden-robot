@@ -10,7 +10,7 @@ Gen 11 (01IPH11 / 91E60001UT), Windows 11 Pro build 26200. The Facecam and
 | --- | --- | --- |
 | Presence | One `HumanPresenceSensor`; access `Allowed`; native reads succeed. Physical leave/return test obtained a usable signal but did not confirm the complete cycle. Engagement unsupported; distance range unreported. | Reliable transitions, live distance availability, latency, and attribution to Lenovo Wi-Fi Sensing. |
 | Accelerometer | Native reads and `Shaken` subscription succeed; minimum interval **5 ms**, current **100 ms**. Physical tap/tilt test detected movement but no `Shaken` event. `SimpleOrientationSensor` also exists. | Delivery rate, reliable case-tap recognition, whether other gestures emit `Shaken`. |
-| Adaptive Lighting | `LampArray`: **zero devices**. | Current BIOS controller, Dynamic Lighting visibility, usable control. |
+| Adaptive Lighting | Jason confirmed the BIOS Windows Dynamic Lighting selection; Windows master switch is On after restart. `LampArray` and standard lighting HID enumeration both return **zero devices**. Ring lights during startup, then turns off in Windows. | Why the standard Windows lighting interface is missing; usable control. |
 
 These distinguish exposed capabilities from the physical checks below. No presence, distance,
 or raw movement readings entered chat/tool logs. Zero exposed lights does not
@@ -90,8 +90,13 @@ The [official guide][guide] did not render; instructions came from the labelled
 Lenovo-authored manual mirror. No supported public Lenovo SDK was found, which
 does not establish that none exists.
 
-AI Turbo Engine/Vantage were **not found** in checked StartApps, Appx inventories
-or uninstall lists. The current BIOS controller remains unchecked.
+The initial StartApps, Appx and uninstall inventories did not find AI Turbo Engine
+or Vantage. A later post-restart inventory found **Lenovo Vantage 10.2611.13.0**, its
+running service, and the running **Lenovo Virtual Bus** driver. AI Turbo Engine
+and a named lighting service remain absent from the checked inventories. Vantage
+was opened read-only; its update history showed a graphics update, and its device
+settings exposed display controls. No update scan, installation or automatic-update
+setting change was performed. An unrelated location permission prompt was not granted.
 
 **Approved lighting follow-up:** Jason approved switching the ring to Windows
 Dynamic Lighting. Windows Settings was inspected visually: it reported **no
@@ -99,13 +104,51 @@ Dynamic Lighting-compatible devices**, and **Use Dynamic Lighting on my devices*
 was Off. That switch was changed to **On** and verified. Windows still reports no
 compatible device. Foreground-app priority and other settings were left unchanged.
 
-The next step requires Jason at the Yoga's keyboard: restart, press **F1** (or
-**Fn+F1**) at the Lenovo logo, then select **Devices → Lighting Setup → Lighting
-Control → Windows Dynamic Lighting**. Save and exit with **F10** (or **Fn+F10**).
-The installed BIOS menu and selected value are not yet verified. After Windows
-starts, re-enumerate `LampArray` and inspect Dynamic Lighting before implementing
-colour control. No Lenovo installation or BIOS update is part of this procedure.
+Jason confirmed selecting **Devices → Lighting Setup → Lighting Control →
+Windows Dynamic Lighting** in BIOS, saving, and restarting. The model's procedure
+uses **F1** (or **Fn+F1**) to enter setup and **F10** (or **Fn+F10**) to save.
+Windows restart was independently confirmed, and Settings still shows its master
+switch On with no compatible devices. No Lenovo installation or BIOS update was
+part of this procedure.
 [Model-specific instructions][guide-controller], [official F1/F10 corroboration][bios-keys].
+
+**After the BIOS switch:** Jason saw the ring illuminate during startup before
+Windows login. This confirms it can light, but does not prove Windows control.
+Normal-user `LampArray.GetDeviceSelector()` enumeration and the documented
+`HidDevice.GetDeviceSelector(0x59, 0x01)` cross-check both succeeded with zero
+devices. The HID check only enumerated standard collections; no raw HID reports
+were opened or sent. All present Plug-and-Play devices reported OK, with no
+lighting-named or standard-lighting-usage candidates. The installed BIOS reports
+`O72KT1DA`. [Supported HID enumeration][hid-lighting].
+
+Post-boot Code Integrity checks found no 3077 or 3033 events; no lighting entry
+matched the standard device-installation log checks. These checks did not establish
+a Smart App Control block or a specific missing driver. The immediate blocker is
+the absent Windows lighting interface. App foreground/background priority and
+robot colour commands cannot fix a device that does not enumerate.
+[App Control events][ci-events], [device requirements][lighting-devices].
+
+The exact 91E6 model's public driver catalogue was checked, including all nine
+Software and Utilities packages. It did not list AI Turbo Engine or a dedicated
+lighting driver. Do not install unrelated packages merely because newer versions
+exist; establish the supported Lenovo repair path first. [Model driver catalogue][driver-catalogue].
+
+**Concrete firmware option, not yet approved or run:** the live model catalogue
+offers **O72KT26A / 1.38**. Lenovo's release history identifies the installed
+**O72KT1DA / 1.29** as the March 2026 release. Intervening releases address motion
+sensor issues (1.36), improve case-tap performance (1.37), and include other startup,
+setup and security fixes. No release note explicitly identifies a Windows lighting
+fix, so this is a reasonable supported diagnostic update, not a promised ring fix.
+The current HTML README was read in the browser; search-index results showing
+1.37 were stale. [Exact package release notes][bios-readme].
+
+`o72jy26usa.exe` was downloaded from the catalogue's official Lenovo link into
+ignored local build storage (`software/robot/.next/yoga-lighting-update/`). Its
+SHA-256 matched Lenovo's published checksum and Authenticode reported a valid
+Lenovo signature. It has **not** been executed or extracted. Installing it needs
+Jason's separate approval and admin interaction; Lenovo's manual procedure
+automatically restarts to finish flashing and requires uninterrupted power. Do
+not silently run it, change protections, or use its unattended deployment options.
 
 ## Does touching the face toggle the ring?
 
@@ -144,7 +187,7 @@ Options (proposals, not enabled behavior):
 
 ## Current step and required handoff
 
-**Step: Windows Dynamic Lighting enabled; awaiting the approved BIOS controller switch.**
+**Step: approved Windows/BIOS switches completed; firmware update option prepared for approval.**
 Presence and case-tap behavior remain experimental.
 All 42 core tests (including nine sensor tests) and production build passed. Browser/API fixtures verified pairing,
 remote denial, separate hub/lab cookies, Stop during a delayed Start, and 1024-pixel
@@ -197,3 +240,8 @@ no merge or automatic voice activation.
 [guide-controller]: https://www.manualslib.com/manual/4661461/Lenovo-Yoga-Mini-01iph11.html?page=29
 [guide-tap]: https://www.manualslib.com/manual/4661461/Lenovo-Yoga-Mini-01iph11.html?page=22
 [bios-keys]: https://support.lenovo.com/de/de/downloads/ds580774
+[hid-lighting]: https://learn.microsoft.com/en-us/uwp/api/windows.devices.humaninterfacedevice
+[ci-events]: https://learn.microsoft.com/en-us/windows/security/application-security/application-control/app-control-for-business/operations/event-id-explanations
+[lighting-devices]: https://learn.microsoft.com/en-us/windows-hardware/design/component-guidelines/dynamic-lighting-devices
+[driver-catalogue]: https://pcsupport.lenovo.com/us/en/products/desktops-and-all-in-ones/yoga-mini-series/yoga-mini-01iph11/91e6/downloads/driver-list
+[bios-readme]: https://download.lenovo.com/pccbbs/desktop/o72jy26usa.html
