@@ -94,6 +94,7 @@ export default function YogaSensorsPage() {
     generation.current++;
     const shouldStop = active.current;
     active.current = false;
+    if (!shouldStop) return;
     if (update && mounted.current) {
       setObservation((previous) =>
         previous
@@ -106,7 +107,6 @@ export default function YogaSensorsPage() {
       if (message) setNotice(message);
       if (shouldStop) setPhase("stopping");
     }
-    if (!shouldStop) return;
     stopping.current = true;
     try {
       await stopOnServer();
@@ -396,9 +396,13 @@ export default function YogaSensorsPage() {
             <div>
               <dt>Windows shake events</dt>
               <dd className="yoga-counter">
-                {counter && reading
-                  ? number(reading.shakeCount, "")
-                  : "Unavailable"}
+                {phase !== "running"
+                  ? "Not observing"
+                  : !capabilities
+                    ? "Starting…"
+                    : counter && reading
+                      ? number(reading.shakeCount, "")
+                      : "Unavailable"}
               </dd>
             </div>
           </dl>

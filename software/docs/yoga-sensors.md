@@ -66,9 +66,11 @@ and the current BIOS controller remain unchecked.
 
 ## Does touching the face toggle the ring?
 
-**Unresolved.** USB touch and chassis acceleration differ; shared-support vibration
-is a hypothesis. Compare gentle screen taps, case taps and desk movement while
-watching the ring and separate counters. If accidental toggles occur, inspect
+Jason's first physical test: **neither screen taps nor case taps toggled the ring**.
+No accidental screen-triggered toggle was observed, but this does not establish
+that Lenovo's tap feature is enabled. USB touch and chassis acceleration differ;
+shared-support vibration remains a hypothesis if that feature is enabled later.
+Compare screen taps, case taps and desk movement then. If accidental toggles occur, inspect
 AI Turbo Engine gesture options; a disable/remap remedy needs installed-version
 verification and Jason's approval. Do not change wiring or the wooden assembly.
 
@@ -104,6 +106,13 @@ remote denial, separate hub/lab cookies, Stop during a delayed Start, and 1024-p
 layout. An approved five-second native test verified successful presence and
 acceleration reads without exporting their values. These tests do not prove
 physical transitions or tap behavior.
+
+The full paired Chrome → API → native-worker check also passed without exporting
+readings. The actual demo window was started through browser control and showed
+no error; its real five-minute automatic stop was observed. Idle shake labels
+and a misleading pre-start "stopped" notice were clarified after Jason's first
+error report. `node tests/yoga-live-browser.mjs --approved-live` repeats the
+explicitly approved local integration check with capability/error output only.
 
 Two diagnostic issues were resolved without changing protections: the bridge's
 initial `0x80131047` was PowerShell treating WinMD metadata as an assembly;
