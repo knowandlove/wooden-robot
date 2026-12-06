@@ -91,8 +91,21 @@ Lenovo-authored manual mirror. No supported public Lenovo SDK was found, which
 does not establish that none exists.
 
 AI Turbo Engine/Vantage were **not found** in checked StartApps, Appx inventories
-or uninstall lists. Settings accessibility inspection failed; visible controls
-and the current BIOS controller remain unchecked.
+or uninstall lists. The current BIOS controller remains unchecked.
+
+**Approved lighting follow-up:** Jason approved switching the ring to Windows
+Dynamic Lighting. Windows Settings was inspected visually: it reported **no
+Dynamic Lighting-compatible devices**, and **Use Dynamic Lighting on my devices**
+was Off. That switch was changed to **On** and verified. Windows still reports no
+compatible device. Foreground-app priority and other settings were left unchanged.
+
+The next step requires Jason at the Yoga's keyboard: restart, press **F1** (or
+**Fn+F1**) at the Lenovo logo, then select **Devices → Lighting Setup → Lighting
+Control → Windows Dynamic Lighting**. Save and exit with **F10** (or **Fn+F10**).
+The installed BIOS menu and selected value are not yet verified. After Windows
+starts, re-enumerate `LampArray` and inspect Dynamic Lighting before implementing
+colour control. No Lenovo installation or BIOS update is part of this procedure.
+[Model-specific instructions][guide-controller], [official F1/F10 corroboration][bios-keys].
 
 ## Does touching the face toggle the ring?
 
@@ -131,7 +144,8 @@ Options (proposals, not enabled behavior):
 
 ## Current step and required handoff
 
-**Step: physical checks recorded; presence and case-tap behavior remain experimental.**
+**Step: Windows Dynamic Lighting enabled; awaiting the approved BIOS controller switch.**
+Presence and case-tap behavior remain experimental.
 All 42 core tests (including nine sensor tests) and production build passed. Browser/API fixtures verified pairing,
 remote denial, separate hub/lab cookies, Stop during a delayed Start, and 1024-pixel
 layout. An approved five-second native test verified successful presence and
@@ -153,13 +167,14 @@ user session used by the demo. Neither established a Smart App Control block.
 
 The initial probe hit **Restricted execution policy**, not an identified Smart
 App Control block. Jason separately approved the probe and the local demo session
-with process-only `RemoteSigned`. No persistent policy/settings, drivers or
-BIOS changed; nothing installed or reverse-engineered. Smart App Control and
+with process-only `RemoteSigned`. During the initial investigation no persistent
+policy/settings, drivers or BIOS changed; nothing installed or reverse-engineered.
+The separately approved Windows lighting switch is recorded above. Smart App Control and
 command approvals stay on.
 
 Both physical checks are complete and their observation processes have stopped.
 Reliable presence transitions and useful distance reporting remain unverified. Any install,
-setting/driver/BIOS change or admin step needs separate approval; Jason handles
+setting/driver/BIOS change beyond the approved lighting switch needs separate approval; Jason handles
 admin prompts. Repeat false-trigger tests after wooden assembly. Draft PR only;
 no merge or automatic voice activation.
 
@@ -181,3 +196,4 @@ no merge or automatic voice activation.
 [guide-light]: https://www.manualslib.com/manual/4661461/Lenovo-Yoga-Mini-01iph11.html?page=28
 [guide-controller]: https://www.manualslib.com/manual/4661461/Lenovo-Yoga-Mini-01iph11.html?page=29
 [guide-tap]: https://www.manualslib.com/manual/4661461/Lenovo-Yoga-Mini-01iph11.html?page=22
+[bios-keys]: https://support.lenovo.com/de/de/downloads/ds580774
