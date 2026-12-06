@@ -9,10 +9,10 @@ Gen 11 (01IPH11 / 91E60001UT), Windows 11 Pro build 26200. The Facecam and
 | Feature | Result on this Yoga | What remains unproved |
 | --- | --- | --- |
 | Wi-Fi presence | One `HumanPresenceSensor`; access `Allowed`; native reads succeed. Presence supported, engagement unsupported, distance range unreported. | Transitions, live distance availability, latency, enabled wake/leave settings. |
-| Accelerometer | Native reads and `Shaken` subscription succeed; minimum interval **5 ms**, current **100 ms**. `SimpleOrientationSensor` also exists. | Delivery rate, tap/pickup/tilt behavior, actual `Shaken` emission. |
+| Accelerometer | Native reads and `Shaken` subscription succeed; minimum interval **5 ms**, current **100 ms**. Physical tap/tilt test detected movement but no `Shaken` event. `SimpleOrientationSensor` also exists. | Delivery rate, reliable case-tap recognition, whether other gestures emit `Shaken`. |
 | Adaptive Lighting | `LampArray`: **zero devices**. | Current BIOS controller, Dynamic Lighting visibility, usable control. |
 
-These establish capabilities, not demonstrated behavior. No presence, distance,
+These distinguish exposed capabilities from the physical checks below. No presence, distance,
 or raw movement readings entered chat/tool logs. Zero exposed lights does not
 prove the ring cannot support Windows control.
 
@@ -36,7 +36,15 @@ release subscriptions when done. [Accelerometer][accelerometer], [timing][interv
 subscription can succeed without events, and it needs no report interval.
 Keep native shake and screen-tap counters distinct. [Shaken][shaken]. The tiny
 C# WinRT bridge compiled, loaded and subscribed using the installed Framework,
-without an SDK install. Actual driver emission remains unproved.
+without an SDK install. The completed physical check detected no event for the
+tested gentle taps and tilt; this does not prove that every shake gesture is unsupported.
+
+**Physical tap/tilt result:** Jason completed three gentle case taps and a brief
+edge lift/tilt. The local verifier detected an acceleration change, but no Windows
+`Shaken` event. It retained only those diagnostic outcomes, not readings, counts
+or timestamps. The combined test cannot attribute the motion response to an
+individual action, so it proves raw motion detection rather than tap recognition.
+Keep case-tap voice activation disabled; do not relabel raw movement as a tap.
 
 **Lights:** `Windows.Devices.Lights.LampArray` exposes HID colours, brightness,
 availability and minimum update interval. Windows arbitrates control; background
@@ -100,7 +108,7 @@ Options (proposals, not enabled behavior):
 
 ## Current step and required handoff
 
-**Step: demo running locally; native reads verified; physical acceptance pending.**
+**Step: native reads and physical motion response verified; case-tap control unproven.**
 All 42 core tests (including nine sensor tests) and production build passed. Browser/API fixtures verified pairing,
 remote denial, separate hub/lab cookies, Stop during a delayed Start, and 1024-pixel
 layout. An approved five-second native test verified successful presence and
@@ -126,7 +134,8 @@ with process-only `RemoteSigned`. No persistent policy/settings, drivers or
 BIOS changed; nothing installed or reverse-engineered. Smart App Control and
 command approvals stay on.
 
-Waiting on Jason's physical presence/tap checks. Any install,
+The tap/tilt check is complete and its observation process has stopped. Physical
+presence transitions and useful distance reporting remain untested. Any install,
 setting/driver/BIOS change or admin step needs separate approval; Jason handles
 admin prompts. Repeat false-trigger tests after wooden assembly. Draft PR only;
 no merge or automatic voice activation.
