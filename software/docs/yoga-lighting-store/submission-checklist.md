@@ -45,10 +45,13 @@ authorized. Final Store upload/submission and installation still need Jason's re
 - [x] Save and verify Store Properties as complete: Utilities & tools category, no
   personal-information collection, public repository website and issue-tracker support
   links. OneDrive app-data backup is unchecked; no personal contact details were entered.
-- [ ] After publishing the draft PR update, verify the proposed [privacy URL](https://github.com/knowandlove/wooden-robot/blob/codex/yoga-sensors/software/docs/yoga-lighting-store/privacy.md)
-  without signing in. Microsoft requires an accessible privacy URL but does not
+- [x] Verify the published [privacy URL](https://github.com/knowandlove/wooden-robot/blob/codex/yoga-sensors/software/docs/yoga-lighting-store/privacy.md)
+  without signing in: HTTP 200 and the expected policy title/body were returned.
+  Microsoft requires an accessible privacy URL but does not
   specifically guarantee acceptance of GitHub Markdown hosting. Review the final policy
   as part of the Store submission handoff.
+- [x] Retrieve and hash the exact public source archive for reviewers; the commit,
+  URL and SHA-256 are recorded in [certification.md](certification.md).
 
 Prepared unsigned package: `software/robot/build/yoga-lighting/RobotYogaLighting.store-unsigned.msix`.
 Version: `1.0.0.0`; SHA-256:
@@ -110,7 +113,6 @@ promise that an automatic Store update can work independently of the robot app.
   Microsoft Store listing and test the installed package with SAC still enabled.
 
 Step: the free private Store draft and unsigned full package are prepared. Still open:
-signed installed runtime evidence, the precise reviewer source archive, anonymous
-privacy-URL verification, final listing/image review, IARC disclosure/terms approval,
+signed installed runtime evidence, final listing/image review, IARC disclosure/terms approval,
 and Jason's final submission/install approvals. Properties and pricing are complete;
 no package or screenshot has been uploaded. The genuine screenshot is ready for review.

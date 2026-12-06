@@ -65,11 +65,14 @@ a substitute for testing the lighting feature.
 
 ## Isolated reviewer companion — prepared instructions, not executed
 
-Provide a source archive from the exact reviewed revision, including the lockfile
-and `native/yoga-lighting/store-identity.json`. The repository is public; after the
-draft PR update is published, record its exact commit archive URL and SHA-256 in
-the actual submission notes. That archive reference remains to be recorded. Do not provide
-Jason's private hub credentials, pairing tokens, environment files or remote access.
+Use the public [reviewed source archive](https://codeload.github.com/knowandlove/wooden-robot/zip/014ef6f88490aa4dea66a394f5ceff37eebb7c70)
+from commit `014ef6f88490aa4dea66a394f5ceff37eebb7c70`, including the lockfile and
+`native/yoga-lighting/store-identity.json`. The archive was retrieved without
+credentials: 341,063 bytes, SHA-256
+`D94684A61B6134735377A8BC19DF7B299F44CEC80D4F56F5DFF8DEBECB91EC35`.
+Later documentation-only updates do not change that reviewed implementation.
+Do not provide Jason's private hub credentials, pairing tokens, environment files
+or remote access.
 
 Use a separate Windows 11 x64 review PC with Node.js 22.13.0 or newer and Google Chrome.
 Dependency setup downloads npm packages; the subsequent lighting lab binds only to
