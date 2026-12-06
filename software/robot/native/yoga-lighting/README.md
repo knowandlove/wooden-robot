@@ -54,11 +54,20 @@ They remain unsigned and are not ready to install. The release build script's
 `-Package` mode still requires the actual approved signing publisher.
 
 These checks do not prove Windows background ownership or physical colours.
-The remaining prerequisite is a trusted signing identity, followed by explicit
-installation approval and the live test below. Do not use a test certificate or
-Developer Mode as a substitute for Smart App Control-compatible signing.
+Jason requires a free route with Smart App Control on. The recommended route is
+now **full MSIX distribution through a private Microsoft Store audience**, with
+free Store signing. This source still builds the earlier external-location
+package: it has **not** been converted to a full Store package, submitted,
+certified or installed. The [free-route proposal](../../../docs/yoga-lighting-free-route.md)
+describes the required conversion and account handoff. Do not use a test
+certificate or Developer Mode as a substitute for SAC-compatible distribution.
 
-## Release prerequisites — not performed by this source
+## Earlier direct-distribution prerequisites — not the proposed Store route
+
+These steps document the existing sparse-package implementation only. They are
+not instructions for Store deployment and are not approval to purchase signing.
+The proposed free route must instead keep the executable inside a full installed
+Store package and adapt the launcher to that package's identity and location.
 
 1. Select an approved trusted signing identity. Rebuild with its exact publisher
    subject so the embedded and package manifests agree.

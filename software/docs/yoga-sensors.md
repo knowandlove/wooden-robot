@@ -242,7 +242,7 @@ Options (proposals, not enabled behavior):
 
 ## Current step and required handoff
 
-**Step: ring detection works; unsigned helper packaging verified; trusted signing pending.**
+**Step: ring detection works; unsigned helper packaging verified; free deployment route researched.**
 The Yoga has the Framework compiler and .NET runtimes. Initially no .NET SDK,
 `MakeAppx.exe` or `SignTool.exe` was found in the checked locations. On 6 December,
 Jason approved adding Microsoft's free packaging tools. SDK BuildTools
@@ -278,15 +278,23 @@ configuration change was needed. Native compilation and **41 hardware-free polic
 manifest checks** also pass. None of these tests proves live registered-helper
 ownership, physical colour output or Windows fallback after release.
 
-Waiting for Jason to select a trusted signing path, then explicit installation
-approval, Windows lighting priority if needed, and a physical
-Blue/Amber/Green/Off/release check. Microsoft's Artifact Signing Basic is
-**US$9.99 per account per month** and requires a paid Azure subscription plus
-identity verification; no account, paid resource or subscription was created.
-An existing suitable trusted signing identity is also an option. Billing and
-identity verification are user handoffs; credentials and identity documents stay
-out of chat/repo. No more BIOS work is requested now.
-[Signing price][signing-price], [subscription requirements][signing-faq].
+**No subscription:** Jason ruled out paid signing. The recommended free route is
+Microsoft Store signing of a **full MSIX**, distributed to a **private audience
+containing only Jason's personal Microsoft account**. Microsoft's new individual
+developer onboarding is free. This preserves Windows lighting arbitration and
+Smart App Control; it does not require publishing the source or licensing the
+whole robot project. The existing external-location package is not a Store-ready
+full MSIX, so conversion and Store certification are still required. See the
+[concrete free-route proposal](yoga-lighting-free-route.md).
+[Free Store signing][store-signing], [free onboarding][store-onboarding],
+[private audience][store-private].
+
+Waiting for Jason's acceptance of the Store account/identity-verification route,
+then package conversion, approved submission and certification, and explicit
+installation approval. Identity documents and credentials go directly to Microsoft,
+never chat/repo. No account, submission, certificate or security-setting change
+has been made. Physical Blue/Amber/Green/Off/release checks and Windows lighting
+priority, if needed, follow installation. No more BIOS work is requested now.
 Presence and case-tap behavior remain experimental.
 All 42 core tests (including nine sensor tests) and production build passed. Browser/API fixtures verified pairing,
 remote denial, separate hub/lab cookies, Stop during a delayed Start, and 1024-pixel
@@ -347,5 +355,6 @@ no merge or automatic voice activation.
 [lamp-availability]: https://learn.microsoft.com/en-us/uwp/api/windows.devices.lights.lamparray.isavailable
 [sdk-buildtools]: https://www.nuget.org/packages/Microsoft.Windows.SDK.BuildTools/10.0.26100.9457
 [sac-signing]: https://learn.microsoft.com/en-us/windows/apps/develop/smart-app-control/code-signing-for-smart-app-control
-[signing-price]: https://learn.microsoft.com/en-us/azure/artifact-signing/how-to-change-sku
-[signing-faq]: https://learn.microsoft.com/en-us/azure/artifact-signing/faq
+[store-signing]: https://learn.microsoft.com/en-us/windows/apps/package-and-deploy/code-signing-options
+[store-onboarding]: https://learn.microsoft.com/en-us/windows/apps/publish/whats-new-individual-developer
+[store-private]: https://learn.microsoft.com/en-us/windows/apps/publish/publish-your-app/msix/visibility-options
