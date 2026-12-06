@@ -123,6 +123,10 @@ async function main() {
         CORE_PORT: "42999",
         ROBOT_LOCAL_TOKEN: token,
         ROBOT_YOGA_LAB: "1",
+        // Only after a separately approved, signed helper installation.
+        ROBOT_YOGA_ALLOW_LIGHTING: process.argv.includes("--allow-lighting")
+          ? "1"
+          : "0",
         NEXT_TELEMETRY_DISABLED: "1",
         ROBOT_YOGA_ALLOW_LOCAL_SCRIPT: process.argv.includes(
           "--allow-local-script",

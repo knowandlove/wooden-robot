@@ -86,6 +86,7 @@ const server = spawn(
 );
 let browser;
 let releaseDelayedStart = () => {};
+let releaseDelayedLightStart = () => {};
 let serverClosed = false;
 let serverOutput = "";
 const serverFinished = new Promise((resolve) =>
@@ -178,6 +179,39 @@ try {
     }).then((r) => r.status),
   );
   assert.equal(blockedStart, 409);
+  const lightGate = await page.evaluate(async () => {
+    const get = await fetch("/api/yoga-lighting");
+    const idle = await get.json();
+    const start = await fetch("/api/yoga-lighting", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "start" }),
+    });
+    const remote = await fetch("/api/yoga-lighting", {
+      headers: { "Tailscale-User-Login": "synthetic-test" },
+    });
+    const invalid = await fetch("/api/yoga-lighting", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        action: "colour",
+        colour: "arbitrary-shell-command",
+      }),
+    });
+    return {
+      get: get.status,
+      idle,
+      start: start.status,
+      remote: remote.status,
+      invalid: invalid.status,
+    };
+  });
+  assert.equal(lightGate.get, 200);
+  assert.equal(lightGate.idle.state, "not-installed");
+  assert.equal(lightGate.idle.running, false);
+  assert.equal(lightGate.start, 409);
+  assert.equal(lightGate.remote, 403);
+  assert.equal(lightGate.invalid, 400);
   let starts = 0,
     stops = 0;
   const fixture = {
@@ -272,12 +306,157 @@ try {
   );
   assert.ok(stops >= beforeRace + 2, "late Start must be stopped again");
   assert.equal(await page.getByText("Present", { exact: true }).count(), 0);
+  // The light test is separate from observation and never enables real hardware.
+  const observationStartsBeforeLighting = starts;
+  let lightRunning = false,
+    lightReady = false,
+    lightStarts = 0,
+    lightStops = 0;
+  const sentColours = [];
+  await page.route("**/api/yoga-lighting", async (route) => {
+    const body = route.request().postDataJSON();
+    if (body?.action === "start") {
+      lightRunning = true;
+      lightStarts++;
+    }
+    if (body?.action === "stop") {
+      lightRunning = false;
+      lightStops++;
+    }
+    if (body?.action === "colour") sentColours.push(body.colour);
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({
+        running: lightRunning,
+        state: lightRunning ? (lightReady ? "ready" : "waiting") : "stopped",
+        detail: lightRunning
+          ? lightReady
+            ? "Ready for a colour command. Brightness is limited to 20%."
+            : "Ring detected. Awaiting Windows control."
+          : "Light test stopped.",
+        deviceCount: 1,
+        lampCount: 24,
+        minimumUpdateIntervalMs: 5,
+        expiresAt: Date.now() + 300000,
+        ...(sentColours.length ? { lastCommand: sentColours.at(-1) } : {}),
+      }),
+    });
+  });
+  await page.reload();
+  await page.waitForFunction(() =>
+    Array.from(document.querySelectorAll("button")).some(
+      (b) => b.textContent === "Start light test" && !b.disabled,
+    ),
+  );
+  await page
+    .getByRole("button", { name: "Start light test", exact: true })
+    .click();
+  await page.getByText("Awaiting control", { exact: true }).waitFor();
+  assert.equal(
+    await page.getByRole("button", { name: "Blue", exact: true }).isDisabled(),
+    true,
+  );
+  assert.equal(sentColours.length, 0);
+  lightReady = true;
+  await page.getByText("Ready", { exact: true }).waitFor();
+  await page.getByRole("button", { name: "Blue", exact: true }).click();
+  await page
+    .getByText(
+      "Blue command acknowledged. Check the physical ring to confirm.",
+      { exact: true },
+    )
+    .waitFor();
+  assert.deepEqual(sentColours, ["blue"]);
+  assert.equal(starts, observationStartsBeforeLighting);
+  assert.equal(lightStarts, 1);
+  assert.equal(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth > innerWidth,
+    ),
+    false,
+  );
+  // Synthetic visibility event verifies cleanup without manipulating any live sensor page.
+  await page.evaluate(() => {
+    Object.defineProperty(document, "visibilityState", {
+      configurable: true,
+      get: () => "hidden",
+    });
+    document.dispatchEvent(new Event("visibilitychange"));
+  });
+  await page.waitForFunction(() =>
+    Array.from(document.querySelectorAll("button")).some(
+      (b) => b.textContent === "Release light" && b.disabled,
+    ),
+  );
+  assert.ok(lightStops >= 1);
+  assert.equal(
+    await page.getByRole("button", { name: "Blue", exact: true }).isDisabled(),
+    true,
+  );
+  await page.unroute("**/api/yoga-lighting");
+  let lightStartSeen;
+  const lightStartRequested = new Promise((resolve) => {
+    lightStartSeen = resolve;
+  });
+  const delayedLightStart = new Promise((resolve) => {
+    releaseDelayedLightStart = resolve;
+  });
+  await page.route("**/api/yoga-lighting", async (route) => {
+    const body = route.request().postDataJSON();
+    if (body?.action === "start") {
+      lightStartSeen();
+      await delayedLightStart;
+    }
+    if (body?.action === "stop") lightStops++;
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({
+        running: body?.action === "start",
+        state: body?.action === "start" ? "ready" : "stopped",
+        detail: "Synthetic delayed start",
+        deviceCount: 1,
+        lampCount: 24,
+        expiresAt: Date.now() + 300000,
+      }),
+    });
+  });
+  await page.reload();
+  await page.waitForFunction(() =>
+    Array.from(document.querySelectorAll("button")).some(
+      (b) => b.textContent === "Start light test" && !b.disabled,
+    ),
+  );
+  const lightStopsBeforeRace = lightStops;
+  await page
+    .getByRole("button", { name: "Start light test", exact: true })
+    .click();
+  await bounded(lightStartRequested, "Delayed light start request");
+  await page
+    .getByRole("button", { name: "Release light", exact: true })
+    .click();
+  releaseDelayedLightStart();
+  await page.waitForFunction(() =>
+    Array.from(document.querySelectorAll("button")).some(
+      (b) => b.textContent === "Start light test" && !b.disabled,
+    ),
+  );
+  assert.ok(
+    lightStops >= lightStopsBeforeRace + 2,
+    "late light Start must be released again",
+  );
+  assert.equal(
+    await page.getByRole("button", { name: "Blue", exact: true }).isDisabled(),
+    true,
+  );
   assert.deepEqual(errors, []);
   console.log(
-    "PASS: real paired route, remote denial, disabled worker, synthetic 1024x600 UI and Stop cleanup. No hardware was read.",
+    "PASS: paired sensor/light routes, remote denial, disabled workers, synthetic 1024x600 UI, control ownership, colour acknowledgement and hide/Stop cleanup. No hardware was read.",
   );
 } finally {
   releaseDelayedStart();
+  releaseDelayedLightStart();
   await bounded(browser?.close(), "Synthetic browser cleanup", 10000);
   if (!serverClosed) {
     if (server.connected) server.send({ type: "shutdown" }, () => {});

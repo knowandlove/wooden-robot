@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useLocalAccess } from "../../components/useLocalAccess";
+import YogaLightingPanel from "./YogaLightingPanel";
 import "./yoga-sensors.css";
 
 type Observation = {
@@ -428,36 +429,10 @@ export default function YogaSensorsPage() {
           </p>
         </section>
 
-        <section className="yoga-card" aria-labelledby="yoga-light-title">
-          <div className="yoga-card-heading">
-            <span className="yoga-index">03</span>
-            <h2 id="yoga-light-title">Bottom light</h2>
-          </div>
-          <p className="yoga-reading">
-            {capabilities?.lighting.available
-              ? "Control unavailable"
-              : "Not exposed"}
-          </p>
-          <p className="yoga-detail">
-            {capabilities
-              ? `${capabilities.lighting.deviceCount} Windows lighting devices found`
-              : "No Windows lighting device found in the initial check"}
-          </p>
-          <div className="yoga-colours" aria-describedby="yoga-light-note">
-            {["Blue", "Amber", "Green", "Off"].map((colour) => (
-              <button type="button" key={colour} disabled>
-                <span
-                  className={`yoga-swatch yoga-swatch-${colour.toLowerCase()}`}
-                />
-                {colour}
-              </button>
-            ))}
-          </div>
-          <p className="yoga-card-note" id="yoga-light-note">
-            {capabilities?.lighting.detail ||
-              "Colour controls are disabled. No ring is exposed through Windows Dynamic Lighting in the current configuration."}
-          </p>
-        </section>
+        <YogaLightingPanel
+          allowed={allowed}
+          detectedDeviceCount={capabilities?.lighting.deviceCount}
+        />
       </div>
 
       <section

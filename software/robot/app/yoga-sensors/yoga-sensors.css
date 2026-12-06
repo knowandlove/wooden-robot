@@ -223,6 +223,15 @@ body:has(.yoga-lab) {
   gap: 5px;
   margin-top: 17px;
 }
+.yoga-light-session {
+  margin-top: 14px;
+  flex-wrap: wrap;
+}
+.yoga-light-session button {
+  flex: 1;
+  padding: 9px 6px;
+  font-size: 11px;
+}
 .yoga-colours button {
   display: flex;
   align-items: center;

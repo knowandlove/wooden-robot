@@ -69,7 +69,9 @@ export function decodeYogaMessage(
           available: false,
           deviceCount: interval(value.lighting?.deviceCount) ?? 0,
           detail:
-            "No controllable LampArray was verified. No light commands are sent.",
+            (interval(value.lighting?.deviceCount) ?? 0) > 0
+              ? "Lighting detected. Use the separate light test after the Windows helper is installed. Observation sends no light commands."
+              : "No Windows lighting device was detected. Observation sends no light commands.",
         },
       },
     };

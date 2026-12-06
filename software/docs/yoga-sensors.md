@@ -10,7 +10,7 @@ Gen 11 (01IPH11 / 91E60001UT), Windows 11 Pro build 26200. The Facecam and
 | --- | --- | --- |
 | Presence | One `HumanPresenceSensor`; access `Allowed`; native reads succeed. Physical leave/return test obtained a usable signal but did not confirm the complete cycle. Engagement unsupported; distance range unreported. | Reliable transitions, live distance availability, latency, and attribution to Lenovo Wi-Fi Sensing. |
 | Accelerometer | Native reads and `Shaken` subscription succeed; minimum interval **5 ms**, current **100 ms**. Physical tap/tilt test detected movement but no `Shaken` event. `SimpleOrientationSensor` also exists. | Delivery rate, reliable case-tap recognition, whether other gestures emit `Shaken`. |
-| Adaptive Lighting | Ring lights during startup, then turns off in Windows. BIOS is now **1.38 / O72KT26A** after the approved update; `LampArray` and standard lighting HID enumeration still return **zero devices**. Windows and BIOS lighting switches were confirmed before the firmware update. | Whether firmware retained the controller selection; why the standard lighting interface is missing; usable control. |
+| Adaptive Lighting | **Now detected:** after the physical setup follow-up Jason reported it working; native checks find one LampArray and one standard lighting HID collection. The ring exposes **24 LEDs**, a **5 ms** minimum update interval, and enabled/connected status on BIOS **1.38 / O72KT26A**. | Robot control: the unpackaged hidden process reports `IsAvailable=false`. Registered background helper prepared; installation and physical colour checks pending. |
 
 These distinguish exposed capabilities from the physical checks below. No presence, distance,
 or raw movement readings entered chat/tool logs. Zero exposed lights does not
@@ -152,7 +152,7 @@ was not observed. A subsequent normal-user `Win32_BIOS` query confirms
 **O72KT26A**, and no matching updater process remained. This verifies the installed
 firmware version independently of the failed desktop-control attachment.
 
-**After the firmware update:** both standard lighting enumerations succeeded and
+**Initially after the firmware update:** both standard lighting enumerations succeeded and
 still returned **zero devices**. No light commands or raw HID reports were sent.
 Opening Windows Settings through desktop control failed, so its current toggle
 state was not visually reverified. The next physical check is to confirm that
@@ -162,6 +162,42 @@ do not load defaults. Restoring the already approved selection is within scope.
 If it remains selected and Windows still exposes no device, use Lenovo's
 model-specific support path; the guide itself recommends support when this setup
 does not work. Do not guess at drivers or implement private hardware access.
+
+**Detection resolved after the physical follow-up:** Jason initially clarified
+that he had only checked Windows Settings, then reported the light working after
+the BIOS-entry instructions. A new normal-user check independently found one
+LampArray and one standard lighting HID collection. Exact controller changes are
+not independently observed, so this does not prove the update reset the setting.
+The ring reports vendor **6127**, product **25305**, **24 lamps**, kind **Scene**,
+minimum update interval **5 ms**, `IsConnected=true`, and `IsEnabled=true`.
+Opening it for read-only metadata from the hidden unpackaged process returned
+`IsAvailable=false`. No colour or brightness was changed by these probes.
+
+**Robot control preparation, approved by Jason:** Microsoft requires package
+identity and the `com.microsoft.windows.lighting` extension for an ambient
+controller behind Chrome. This is better than the original hidden-PowerShell
+control idea because it follows Windows ownership and user priority instead of
+stealing foreground focus. The small native helper and separate paired API/page
+controls are now implemented, but the helper is **unsigned, unregistered and not
+executed**. It uses the existing Framework compiler; no tools were installed.
+[Background controller requirements][lighting], [availability][lamp-availability].
+
+The prepared test has its own explicit Start/Release, fixed Blue/Amber/Green/Off
+palette, 20% brightness ceiling, five-minute lifetime and five-second browser/native
+leases. It observes only lighting metadata; starting it never starts presence or
+motion observation. Commands use anonymous parent-child pipes, never a network
+listener. Pairing, loopback and same-origin checks apply to every endpoint. Windows
+ownership loss disables colour commands; an API acknowledgement is not claimed as
+physical colour proof. Closing the helper releases control to Windows, without
+claiming to restore a prior colour that the API cannot read.
+
+The first demo deliberately refuses control if more than one LampArray is attached.
+It then verifies the sole device's vendor/product/24-lamp/Scene fingerprint before
+any colour write. This avoids acquiring other lighting devices during discovery.
+The standard interface vendor/product properties and DeviceInstanceId were absent
+on this Yoga, so they cannot be used as an assumed prefilter; opaque interface IDs
+are not parsed. Additional RGB devices require an explicit device-selection design
+later. [Preparation, protocol and release prerequisites](../robot/native/yoga-lighting/README.md).
 
 ## Does touching the face toggle the ring?
 
@@ -183,7 +219,11 @@ permits process-only `RemoteSigned` for this demo session.
 Open **http://127.0.0.1:3100/yoga-sensors**. Separate pairing cookies protect the
 existing hub on port 3000. The demo binds only loopback, provides explicit
 Start/Stop, and has no OpenAI key, Tailscale route or saved activity history.
-Sensor data stays on the Yoga; colour buttons remain disabled without usable lights.
+Sensor data stays on the Yoga. Colour buttons remain disabled until a signed,
+registered helper is installed and Windows grants it control. After separate
+installation approval, `--allow-lighting` opts the lab into that helper at
+`%LOCALAPPDATA%\WoodenRobot\Lighting\RobotYogaLighting.exe`. The observation worker
+and lighting helper have separate opt-ins; neither starts on page load.
 
 Research improves the initial idea: respect event semantics/access/timing, prefer
 presence transitions where supported, and retain the face's microphone indicator
@@ -195,14 +235,35 @@ Options (proposals, not enabled behavior):
    demonstrated; neither presence-triggered behavior nor case-tap recognition is ready.
 2. **Experimental presence:** expression/wake only after reliable leave/return
    detection is demonstrated. Presence never opens the microphone.
-3. **Later ring status:** listening/thinking glow, brightness-limited, after control works.
+3. **Next: ring status:** listening/thinking glow, brightness-limited, after the
+   registered helper and physical colour/release tests pass. The face remains the
+   primary microphone indicator; a light can lose Windows ownership.
 4. **Later case gesture:** tap-to-talk after reliable gesture and false-trigger testing.
 
 ## Current step and required handoff
 
-**Step: approved BIOS update verified at 1.38; lighting still does not enumerate.**
-Waiting for Jason to recheck the physical BIOS lighting-controller selection
-after the update, then return to Windows for another standard device check.
+**Step: ring detection works; background helper prepared, installation not approved.**
+The Yoga has the Framework compiler and .NET runtimes, but no .NET SDK,
+`MakeAppx.exe` or `SignTool.exe` was found in the checked locations. The helper
+compiles without new dependencies. Microsoft SDK BuildTools are the remaining
+packaging-tool prerequisite; acquiring them needs approval. A trusted signing
+identity is also needed before deployment under Smart App Control. Importing a
+self-signed certificate is not a substitute for SAC-compatible signing. No
+certificate, Developer Mode, trust-store or protection changes were made.
+[SDK BuildTools][sdk-buildtools], [SAC signing][sac-signing].
+
+The expanded implementation passes **56 core tests**, TypeScript, the production
+build and synthetic Chrome checks of sensor/light pairing, remote denial,
+ownership states, colour acknowledgements, layout and hide/stop cleanup. The
+production build used `--webpack`: the existing shared `node_modules` junction
+falls outside Turbopack's inferred worktree root. No dependency installation or
+configuration change was needed. Native compilation and **41 hardware-free policy/
+manifest checks** also pass. None of these tests proves live registered-helper
+ownership, physical colour output or Windows fallback after release.
+
+Waiting for approval of packaging tools and selection of a trusted signing path;
+then explicit installation approval, Windows lighting priority if needed, and a
+physical Blue/Amber/Green/Off/release check. No more BIOS work is requested now.
 Presence and case-tap behavior remain experimental.
 All 42 core tests (including nine sensor tests) and production build passed. Browser/API fixtures verified pairing,
 remote denial, separate hub/lab cookies, Stop during a delayed Start, and 1024-pixel
@@ -260,3 +321,6 @@ no merge or automatic voice activation.
 [lighting-devices]: https://learn.microsoft.com/en-us/windows-hardware/design/component-guidelines/dynamic-lighting-devices
 [driver-catalogue]: https://pcsupport.lenovo.com/us/en/products/desktops-and-all-in-ones/yoga-mini-series/yoga-mini-01iph11/91e6/downloads/driver-list
 [bios-readme]: https://download.lenovo.com/pccbbs/desktop/o72jy26usa.html
+[lamp-availability]: https://learn.microsoft.com/en-us/uwp/api/windows.devices.lights.lamparray.isavailable
+[sdk-buildtools]: https://www.nuget.org/packages/Microsoft.Windows.SDK.BuildTools/10.0.26100.9457
+[sac-signing]: https://learn.microsoft.com/en-us/windows/apps/develop/smart-app-control/code-signing-for-smart-app-control
