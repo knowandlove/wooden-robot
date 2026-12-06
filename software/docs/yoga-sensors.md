@@ -10,7 +10,7 @@ Gen 11 (01IPH11 / 91E60001UT), Windows 11 Pro build 26200. The Facecam and
 | --- | --- | --- |
 | Presence | One `HumanPresenceSensor`; access `Allowed`; native reads succeed. Physical leave/return test obtained a usable signal but did not confirm the complete cycle. Engagement unsupported; distance range unreported. | Reliable transitions, live distance availability, latency, and attribution to Lenovo Wi-Fi Sensing. |
 | Accelerometer | Native reads and `Shaken` subscription succeed; minimum interval **5 ms**, current **100 ms**. Physical tap/tilt test detected movement but no `Shaken` event. `SimpleOrientationSensor` also exists. | Delivery rate, reliable case-tap recognition, whether other gestures emit `Shaken`. |
-| Adaptive Lighting | Jason confirmed the BIOS Windows Dynamic Lighting selection; Windows master switch is On after restart. `LampArray` and standard lighting HID enumeration both return **zero devices**. Ring lights during startup, then turns off in Windows. | Why the standard Windows lighting interface is missing; usable control. |
+| Adaptive Lighting | Ring lights during startup, then turns off in Windows. BIOS is now **1.38 / O72KT26A** after the approved update; `LampArray` and standard lighting HID enumeration still return **zero devices**. Windows and BIOS lighting switches were confirmed before the firmware update. | Whether firmware retained the controller selection; why the standard lighting interface is missing; usable control. |
 
 These distinguish exposed capabilities from the physical checks below. No presence, distance,
 or raw movement readings entered chat/tool logs. Zero exposed lights does not
@@ -118,7 +118,7 @@ Normal-user `LampArray.GetDeviceSelector()` enumeration and the documented
 `HidDevice.GetDeviceSelector(0x59, 0x01)` cross-check both succeeded with zero
 devices. The HID check only enumerated standard collections; no raw HID reports
 were opened or sent. All present Plug-and-Play devices reported OK, with no
-lighting-named or standard-lighting-usage candidates. The installed BIOS reports
+lighting-named or standard-lighting-usage candidates. At that point the BIOS reported
 `O72KT1DA`. [Supported HID enumeration][hid-lighting].
 
 Post-boot Code Integrity checks found no 3077 or 3033 events; no lighting entry
@@ -133,8 +133,8 @@ Software and Utilities packages. It did not list AI Turbo Engine or a dedicated
 lighting driver. Do not install unrelated packages merely because newer versions
 exist; establish the supported Lenovo repair path first. [Model driver catalogue][driver-catalogue].
 
-**Concrete firmware option, not yet approved or run:** the live model catalogue
-offers **O72KT26A / 1.38**. Lenovo's release history identifies the installed
+**Approved firmware update, now verified:** the live model catalogue
+offers **O72KT26A / 1.38**. Lenovo's release history identifies the previous
 **O72KT1DA / 1.29** as the March 2026 release. Intervening releases address motion
 sensor issues (1.36), improve case-tap performance (1.37), and include other startup,
 setup and security fixes. No release note explicitly identifies a Windows lighting
@@ -145,10 +145,23 @@ The current HTML README was read in the browser; search-index results showing
 `o72jy26usa.exe` was downloaded from the catalogue's official Lenovo link into
 ignored local build storage (`software/robot/.next/yoga-lighting-update/`). Its
 SHA-256 matched Lenovo's published checksum and Authenticode reported a valid
-Lenovo signature. It has **not** been executed or extracted. Installing it needs
-Jason's separate approval and admin interaction; Lenovo's manual procedure
-automatically restarts to finish flashing and requires uninterrupted power. Do
-not silently run it, change protections, or use its unattended deployment options.
+Lenovo signature. Jason then explicitly approved the update. The package was
+reverified before the interactive launch attempt, and admin approval was left to
+Jason. Desktop control could not attach to the installer, so its wizard progress
+was not observed. A subsequent normal-user `Win32_BIOS` query confirms
+**O72KT26A**, and no matching updater process remained. This verifies the installed
+firmware version independently of the failed desktop-control attachment.
+
+**After the firmware update:** both standard lighting enumerations succeeded and
+still returned **zero devices**. No light commands or raw HID reports were sent.
+Opening Windows Settings through desktop control failed, so its current toggle
+state was not visually reverified. The next physical check is to confirm that
+**BIOS → Devices → Lighting Setup → Lighting Control → Windows Dynamic Lighting**
+remains selected. A reset of this setting is possible but has not been established;
+do not load defaults. Restoring the already approved selection is within scope.
+If it remains selected and Windows still exposes no device, use Lenovo's
+model-specific support path; the guide itself recommends support when this setup
+does not work. Do not guess at drivers or implement private hardware access.
 
 ## Does touching the face toggle the ring?
 
@@ -187,7 +200,9 @@ Options (proposals, not enabled behavior):
 
 ## Current step and required handoff
 
-**Step: approved Windows/BIOS switches completed; firmware update option prepared for approval.**
+**Step: approved BIOS update verified at 1.38; lighting still does not enumerate.**
+Waiting for Jason to recheck the physical BIOS lighting-controller selection
+after the update, then return to Windows for another standard device check.
 Presence and case-tap behavior remain experimental.
 All 42 core tests (including nine sensor tests) and production build passed. Browser/API fixtures verified pairing,
 remote denial, separate hub/lab cookies, Stop during a delayed Start, and 1024-pixel
@@ -212,12 +227,12 @@ The initial probe hit **Restricted execution policy**, not an identified Smart
 App Control block. Jason separately approved the probe and the local demo session
 with process-only `RemoteSigned`. During the initial investigation no persistent
 policy/settings, drivers or BIOS changed; nothing installed or reverse-engineered.
-The separately approved Windows lighting switch is recorded above. Smart App Control and
+The separately approved lighting switches and BIOS update are recorded above. Smart App Control and
 command approvals stay on.
 
 Both physical checks are complete and their observation processes have stopped.
 Reliable presence transitions and useful distance reporting remain unverified. Any install,
-setting/driver/BIOS change beyond the approved lighting switch needs separate approval; Jason handles
+setting/driver/BIOS change beyond the approved lighting switches and 1.38 update needs separate approval; Jason handles
 admin prompts. Repeat false-trigger tests after wooden assembly. Draft PR only;
 no merge or automatic voice activation.
 
