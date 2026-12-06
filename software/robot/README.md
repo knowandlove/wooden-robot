@@ -176,3 +176,17 @@ of downloading another browser. The test creates and removes temporary data, exe
 and saves screenshots in the operating system's temporary directory by default.
 Set `TEST_BASE_URL` only to exercise
 an already-running disposable simulator; that mode changes its transient state.
+
+## Yoga sensor lab (Windows)
+
+See [the Yoga investigation](../docs/yoga-sensors.md) for verified capabilities,
+limitations and permissions. `node scripts/yoga-demo.mjs` opens a separate paired
+page at `http://127.0.0.1:3100/yoga-sensors`; it does not start the core or voice.
+Observation is disabled by default. Use `--allow-local-script` only after the
+owner approves the worker's process-only PowerShell policy for this test session.
+The page stops observation on hide/exit and after five minutes. It does not log
+activity or expose it to the phone. `node tests/yoga-browser.mjs` tests synthetic
+fixtures with observation disabled and uses the already installed Chrome.
+After explicit live-test approval, `node tests/yoga-live-browser.mjs --approved-live`
+checks the real browser/API/worker path on isolated port 3101, reporting only
+capabilities and fixed error categories. It closes its browser and server afterward.

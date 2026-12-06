@@ -1,6 +1,11 @@
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 
-export const ACCESS_COOKIE = "robot_local_session";
+// Cookies share a host across ports. The isolated sensor lab must not replace
+// the running face's pairing cookie at 127.0.0.1:3000.
+export const ACCESS_COOKIE =
+  process.env.ROBOT_YOGA_LAB === "1"
+    ? "robot_yoga_session"
+    : "robot_local_session";
 export const ACCESS_SECONDS = 12 * 60 * 60;
 const state = globalThis as typeof globalThis & {
   robotRevokedSessions?: Set<string>;
