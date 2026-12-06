@@ -34,6 +34,30 @@ the actual signing publisher, and `-Package -Publisher '<certificate subject>'
 tools requires separate user approval. `/nv` is Microsoft's documented packaging
 option for files in an external location; it is not a signature or security bypass.
 
+### Verified packaging on the Yoga — 6 December 2026
+
+Jason approved adding Microsoft SDK BuildTools 10.0.26100.9457. It is locally
+extracted under `.next/yoga-sdk-buildtools/10.0.26100.9457/package/`; PATH and
+Windows settings are unchanged. The official NuGet archive matched its published
+SHA-512 hash, and all 40 x64 native tools/libraries verified as Microsoft-signed.
+The tool directory is `bin/10.0.26100.0/x64/` inside that package.
+
+MakeAppx produced an unsigned external-location identity package for validation
+using the prepared placeholder publisher. A separate temporary layout containing
+all runtime files passed full MakeAppx semantic checks without `/nv`. `mt.exe`
+validated the native manifest and extracted the EXE's embedded manifest; its
+package name, publisher and application ID match the package manifest. No helper
+execution or registration was needed. The validation artifacts are deliberately
+named `RobotYogaLighting.validation-only.msix` and
+`RobotYogaLighting.semantic-check.msix`, both under `.next/yoga-lighting/`.
+They remain unsigned and are not ready to install. The release build script's
+`-Package` mode still requires the actual approved signing publisher.
+
+These checks do not prove Windows background ownership or physical colours.
+The remaining prerequisite is a trusted signing identity, followed by explicit
+installation approval and the live test below. Do not use a test certificate or
+Developer Mode as a substitute for Smart App Control-compatible signing.
+
 ## Release prerequisites — not performed by this source
 
 1. Select an approved trusted signing identity. Rebuild with its exact publisher

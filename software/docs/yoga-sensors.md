@@ -242,15 +242,32 @@ Options (proposals, not enabled behavior):
 
 ## Current step and required handoff
 
-**Step: ring detection works; background helper prepared, installation not approved.**
-The Yoga has the Framework compiler and .NET runtimes, but no .NET SDK,
-`MakeAppx.exe` or `SignTool.exe` was found in the checked locations. The helper
-compiles without new dependencies. Microsoft SDK BuildTools are the remaining
-packaging-tool prerequisite; acquiring them needs approval. A trusted signing
-identity is also needed before deployment under Smart App Control. Importing a
+**Step: ring detection works; unsigned helper packaging verified; trusted signing pending.**
+The Yoga has the Framework compiler and .NET runtimes. Initially no .NET SDK,
+`MakeAppx.exe` or `SignTool.exe` was found in the checked locations. On 6 December,
+Jason approved adding Microsoft's free packaging tools. SDK BuildTools
+**10.0.26100.9457** was downloaded from the official NuGet feed into ignored
+`software/robot/.next/yoga-sdk-buildtools/10.0.26100.9457/` and extracted there.
+The 22,749,607-byte archive matched NuGet's published SHA-512 hash. All 40 native
+EXE/DLL files in its x64 tool directory had valid Microsoft signatures, including
+MakeAppx, SignTool and mt. No system-wide installer, PATH change or admin step
+was needed. The compiled helper still needs a trusted signing identity before
+deployment under Smart App Control. Importing a
 self-signed certificate is not a substitute for SAC-compatible signing. No
 certificate, Developer Mode, trust-store or protection changes were made.
 [SDK BuildTools][sdk-buildtools], [SAC signing][sac-signing].
+
+The verified MakeAppx built `RobotYogaLighting.validation-only.msix` from the
+prepared external-location identity, using Microsoft's documented `/nv` option
+for external file references. A separate temporary copy including all runtime
+files also passed **full semantic validation without `/nv`**. The native manifest
+passed `mt -validate_manifest`; the manifest extracted from the EXE matches the
+package's name, publisher and application ID. Both unsigned check packages stay
+under ignored `.next/yoga-lighting/`, retain the deliberately unconfigured
+publisher, and are not deployment artifacts. `Get-AuthenticodeSignature` reports
+the helper `NotSigned`; a read-only check found zero registered helper packages
+and zero running helper processes. No helper execution, installation, certificate
+creation, registration or signing was performed.
 
 The expanded implementation passes **56 core tests**, TypeScript, the production
 build and synthetic Chrome checks of sensor/light pairing, remote denial,
@@ -261,9 +278,15 @@ configuration change was needed. Native compilation and **41 hardware-free polic
 manifest checks** also pass. None of these tests proves live registered-helper
 ownership, physical colour output or Windows fallback after release.
 
-Waiting for approval of packaging tools and selection of a trusted signing path;
-then explicit installation approval, Windows lighting priority if needed, and a
-physical Blue/Amber/Green/Off/release check. No more BIOS work is requested now.
+Waiting for Jason to select a trusted signing path, then explicit installation
+approval, Windows lighting priority if needed, and a physical
+Blue/Amber/Green/Off/release check. Microsoft's Artifact Signing Basic is
+**US$9.99 per account per month** and requires a paid Azure subscription plus
+identity verification; no account, paid resource or subscription was created.
+An existing suitable trusted signing identity is also an option. Billing and
+identity verification are user handoffs; credentials and identity documents stay
+out of chat/repo. No more BIOS work is requested now.
+[Signing price][signing-price], [subscription requirements][signing-faq].
 Presence and case-tap behavior remain experimental.
 All 42 core tests (including nine sensor tests) and production build passed. Browser/API fixtures verified pairing,
 remote denial, separate hub/lab cookies, Stop during a delayed Start, and 1024-pixel
@@ -324,3 +347,5 @@ no merge or automatic voice activation.
 [lamp-availability]: https://learn.microsoft.com/en-us/uwp/api/windows.devices.lights.lamparray.isavailable
 [sdk-buildtools]: https://www.nuget.org/packages/Microsoft.Windows.SDK.BuildTools/10.0.26100.9457
 [sac-signing]: https://learn.microsoft.com/en-us/windows/apps/develop/smart-app-control/code-signing-for-smart-app-control
+[signing-price]: https://learn.microsoft.com/en-us/azure/artifact-signing/how-to-change-sku
+[signing-faq]: https://learn.microsoft.com/en-us/azure/artifact-signing/faq
