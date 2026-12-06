@@ -8,7 +8,7 @@ Gen 11 (01IPH11 / 91E60001UT), Windows 11 Pro build 26200. The Facecam and
 
 | Feature | Result on this Yoga | What remains unproved |
 | --- | --- | --- |
-| Wi-Fi presence | One `HumanPresenceSensor`; access `Allowed`; native reads succeed. Presence supported, engagement unsupported, distance range unreported. | Transitions, live distance availability, latency, enabled wake/leave settings. |
+| Presence | One `HumanPresenceSensor`; access `Allowed`; native reads succeed. Physical leave/return test obtained a usable signal but did not confirm the complete cycle. Engagement unsupported; distance range unreported. | Reliable transitions, live distance availability, latency, and attribution to Lenovo Wi-Fi Sensing. |
 | Accelerometer | Native reads and `Shaken` subscription succeed; minimum interval **5 ms**, current **100 ms**. Physical tap/tilt test detected movement but no `Shaken` event. `SimpleOrientationSensor` also exists. | Delivery rate, reliable case-tap recognition, whether other gestures emit `Shaken`. |
 | Adaptive Lighting | `LampArray`: **zero devices**. | Current BIOS controller, Dynamic Lighting visibility, usable control. |
 
@@ -27,6 +27,28 @@ Check **Settings → Privacy & security → Presence sensing**; desktop apps are
 controlled together, packaged apps declare `humanPresence`. Access must be checked
 again in the worker; denial stops collection. Wake/leave settings are separate.
 [Privacy][privacy], [capabilities][capabilities].
+
+The standard device mapping identifies **HID Sensor Collection V2** (Microsoft
+driver 10.0.26100.9818), parent **Intel ISS HID Device** (Intel driver 5.8.58.0).
+Both report OK. This identifies the Intel sensor stack, but does not establish
+that the endpoint is Lenovo's advertised Wi-Fi Sensing implementation.
+[Device mapping][device-mapping].
+
+A read-only `HumanPresenceSettings.GetCurrentSettings()` check found Windows
+**wake on approach enabled**, **lock on leave disabled**, and **adaptive dimming
+disabled**. The stored lock timeout is 30 seconds, but lock on leave is disabled.
+These settings do not establish sensor response time or explain the inconclusive
+physical test. Nothing was changed. [Settings API][presence-settings].
+
+**Physical presence result:** Jason stayed near the Yoga, left the room for
+30 seconds, then returned. The local verifier received a usable presence signal
+but did not confirm the full leave-and-return cycle. Each phase required three
+consecutive usable reports; unknown/error reports never counted as absence.
+Only the diagnostic verdict was retained. This result is inconclusive about
+reliable presence detection, not proof that the hardware is unsupported: detection
+range, delay or other nearby activity may affect the test. Keep presence-driven
+behavior experimental until a supported configuration and repeatable response
+are established.
 
 **Motion:** X/Y/Z acceleration is in g. The 100 ms interval means nominal 10 Hz,
 not measured delivery; Windows determines actual timing. Respect the minimum and
@@ -100,15 +122,16 @@ because lighting control can be unavailable. The existing explicit voice tap sta
 
 Options (proposals, not enabled behavior):
 
-1. **Recommended: presence for expression/wake, explicit face tap for voice.**
-   Presence never opens the microphone.
-2. **Later ring status:** listening/thinking glow, brightness-limited, after control works.
-3. **Later case gesture:** tap-to-talk after false-trigger and Lenovo-conflict testing.
-4. **Hardware-neutral fallback:** keep touchscreen controls if Yoga features disappoint.
+1. **Recommended now: keep deliberate touchscreen activation.** Raw motion is
+   demonstrated; neither presence-triggered behavior nor case-tap recognition is ready.
+2. **Experimental presence:** expression/wake only after reliable leave/return
+   detection is demonstrated. Presence never opens the microphone.
+3. **Later ring status:** listening/thinking glow, brightness-limited, after control works.
+4. **Later case gesture:** tap-to-talk after reliable gesture and false-trigger testing.
 
 ## Current step and required handoff
 
-**Step: native reads and physical motion response verified; case-tap control unproven.**
+**Step: physical checks recorded; presence and case-tap behavior remain experimental.**
 All 42 core tests (including nine sensor tests) and production build passed. Browser/API fixtures verified pairing,
 remote denial, separate hub/lab cookies, Stop during a delayed Start, and 1024-pixel
 layout. An approved five-second native test verified successful presence and
@@ -134,8 +157,8 @@ with process-only `RemoteSigned`. No persistent policy/settings, drivers or
 BIOS changed; nothing installed or reverse-engineered. Smart App Control and
 command approvals stay on.
 
-The tap/tilt check is complete and its observation process has stopped. Physical
-presence transitions and useful distance reporting remain untested. Any install,
+Both physical checks are complete and their observation processes have stopped.
+Reliable presence transitions and useful distance reporting remain unverified. Any install,
 setting/driver/BIOS change or admin step needs separate approval; Jason handles
 admin prompts. Repeat false-trigger tests after wooden assembly. Draft PR only;
 no merge or automatic voice activation.
@@ -145,6 +168,8 @@ no merge or automatic voice activation.
 [distance]: https://learn.microsoft.com/en-us/uwp/api/windows.devices.sensors.humanpresencesensorreading.distanceinmillimeters
 [privacy]: https://support.microsoft.com/en-us/windows/privacy/managing-presence-sensing-settings-in-windows-11
 [capabilities]: https://learn.microsoft.com/en-us/windows/apps/package-and-deploy/app-capability-declarations
+[device-mapping]: https://learn.microsoft.com/windows/apps/develop/devices-sensors/device-information-properties
+[presence-settings]: https://learn.microsoft.com/en-us/uwp/api/windows.devices.sensors.humanpresencesettings
 [accelerometer]: https://learn.microsoft.com/en-us/uwp/api/windows.devices.sensors.accelerometer
 [interval]: https://learn.microsoft.com/en-us/uwp/api/windows.devices.sensors.accelerometer.reportinterval
 [shaken]: https://learn.microsoft.com/en-us/uwp/api/windows.devices.sensors.accelerometer.shaken
