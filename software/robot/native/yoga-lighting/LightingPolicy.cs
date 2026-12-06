@@ -6,11 +6,20 @@ namespace WoodenRobot.YogaLighting
     // Pure policy: shared by the native worker and hardware-free tests.
     public static class LightingPolicy
     {
-        public const string PackageName = "WoodenRobot.YogaLighting";
         public const double Brightness = 0.20;
         public const int LifetimeMs = 300000;
         public const int LeaseMs = 5000;
         public const int MaximumLineLength = 80;
+
+        public static bool MatchesIdentity(string expectedName, string expectedPublisher,
+            string expectedFamily, string actualName, string actualPublisher, string actualFamily)
+        {
+            return !String.IsNullOrEmpty(expectedName) && !String.IsNullOrEmpty(expectedPublisher) &&
+                !String.IsNullOrEmpty(expectedFamily) &&
+                String.Equals(expectedName, actualName, StringComparison.Ordinal) &&
+                String.Equals(expectedPublisher, actualPublisher, StringComparison.Ordinal) &&
+                String.Equals(expectedFamily, actualFamily, StringComparison.Ordinal);
+        }
 
         public static bool LeaseActive(long elapsed, long lastPing)
         {

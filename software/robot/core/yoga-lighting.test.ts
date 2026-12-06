@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import { type ChildProcess, type spawn } from "node:child_process";
 import { EventEmitter } from "node:events";
-import path from "node:path";
 import { PassThrough } from "node:stream";
 import { afterEach, beforeEach, describe, test } from "node:test";
 import { issueAccess, revokeAccess } from "../lib/local-access";
+import { type LightingResolution } from "../lib/yoga-lighting-package";
 import {
   decodeLightingStatus,
   isYogaColour,
@@ -24,7 +24,12 @@ const nativeStatus = (state = "ready", extra = {}) => ({
   ...extra,
 });
 
-function harness(installed = true) {
+const aliasPath =
+  "C:\\YogaFixture\\AppData\\Local\\Microsoft\\WindowsApps\\jamilack.RobotYogaLighting_n3nvykww8j8dj\\RobotYogaLighting.exe";
+function harness(
+  installed = true,
+  resolver?: (signal: AbortSignal) => Promise<LightingResolution>,
+) {
   let now = Date.now();
   const children: {
     child: ChildProcess;
@@ -38,7 +43,7 @@ function harness(installed = true) {
     args: string[];
     options: Record<string, unknown>;
   }[] = [];
-  const paths: string[] = [];
+  const lookups: AbortSignal[] = [];
   const run = ((
     executable: string,
     args: string[],
@@ -62,9 +67,12 @@ function harness(installed = true) {
   const lighting = new YogaLighting(
     run,
     () => now,
-    (file) => {
-      paths.push(String(file));
-      return installed;
+    async (signal) => {
+      lookups.push(signal);
+      if (resolver) return resolver(signal);
+      return installed
+        ? { state: "resolved", executable: aliasPath }
+        : { state: "not-installed" };
     },
   );
   const cookie = issueAccess();
@@ -75,7 +83,7 @@ function harness(installed = true) {
     cookie,
     other,
     calls,
-    paths,
+    lookups,
     children,
     current,
     advance: (milliseconds: number) => {
@@ -83,8 +91,9 @@ function harness(installed = true) {
     },
     emit: (value: unknown) =>
       current().output.emit("data", `${JSON.stringify(value)}\n`),
-    ready: () => {
+    ready: async () => {
       lighting.start(cookie);
+      await Promise.resolve();
       current().output.emit("data", `${JSON.stringify(nativeStatus())}\n`);
     },
     command: () => {
@@ -159,13 +168,100 @@ describe(
         else process.env[key] = value;
       }
     });
-    function fixture(installed = true) {
-      const result = harness(installed);
+    function fixture(
+      installed = true,
+      resolver?: (signal: AbortSignal) => Promise<LightingResolution>,
+    ) {
+      const result = harness(installed, resolver);
       active.push(result.lighting);
       return result;
     }
 
-    test("idle, unpaired, unapproved, remote-bound or uninstalled tests never launch a helper", () => {
+    test("frequent GETs do not query packages and repeated Start shares one lookup", async () => {
+      let resolve!: (value: LightingResolution) => void;
+      const result = new Promise<LightingResolution>((done) => {
+        resolve = done;
+      });
+      const f = fixture(true, () => result);
+      for (let i = 0; i < 100; i++) f.lighting.get(f.cookie);
+      assert.equal(f.lookups.length, 0);
+      f.lighting.start(f.cookie);
+      for (let i = 0; i < 100; i++) {
+        assert.equal(f.lighting.get(f.cookie).state, "starting");
+        f.lighting.start(f.cookie);
+      }
+      assert.equal(f.lookups.length, 1);
+      assert.equal(f.calls.length, 0);
+      assert.throws(() => f.lighting.start(f.other), /Another paired page/);
+      resolve({ state: "resolved", executable: aliasPath });
+      await new Promise<void>((done) => setImmediate(done));
+      assert.equal(f.calls.length, 1);
+      f.lighting.stop(f.cookie);
+      f.lighting.start(f.cookie);
+      await new Promise<void>((done) => setImmediate(done));
+      assert.equal(
+        f.lookups.length,
+        2,
+        "a new test rechecks a Store update or uninstall",
+      );
+    });
+
+    test("Stop, lost lease, revoked pairing and disabled gates cancel discovery before launch", async () => {
+      for (const reason of ["stop", "lease", "revoke", "disabled"] as const) {
+        let resolve!: (value: LightingResolution) => void;
+        const result = new Promise<LightingResolution>((done) => {
+          resolve = done;
+        });
+        const f = fixture(true, () => result);
+        f.lighting.start(f.cookie);
+        if (reason === "stop") f.lighting.stop(f.cookie);
+        if (reason === "lease") f.advance(5001);
+        if (reason === "revoke") revokeAccess(f.cookie);
+        if (reason === "disabled") process.env.ROBOT_YOGA_ALLOW_LIGHTING = "0";
+        f.lighting.checkLease();
+        assert.equal(f.lookups[0].aborted, true);
+        resolve({ state: "resolved", executable: aliasPath });
+        await new Promise<void>((done) => setImmediate(done));
+        assert.equal(f.calls.length, 0);
+        assert.equal(f.lighting.get(f.other).running, false);
+        process.env.ROBOT_YOGA_ALLOW_LIGHTING = "1";
+      }
+    });
+
+    test("a cancelled lookup cannot launch into a replacement test and failed metadata stays private", async () => {
+      const completions: ((value: LightingResolution) => void)[] = [];
+      const f = fixture(
+        true,
+        () => new Promise((resolve) => completions.push(resolve)),
+      );
+      f.lighting.start(f.cookie);
+      f.lighting.stop(f.cookie);
+      f.lighting.start(f.cookie);
+      completions[0]({
+        state: "resolved",
+        executable: "C:\\stale\\RobotYogaLighting.exe",
+      });
+      await new Promise<void>((done) => setImmediate(done));
+      assert.equal(f.calls.length, 0);
+      assert.equal(f.lighting.get(f.cookie).state, "starting");
+      completions[1]({ state: "identity-required" });
+      await new Promise<void>((done) => setImmediate(done));
+      assert.equal(f.lighting.get(f.cookie).state, "identity-required");
+      assert.equal(f.lighting.get(f.cookie).running, false);
+      assert.equal(f.calls.length, 0);
+      const broken = fixture(true, async () => {
+        throw new Error("private registration path");
+      });
+      broken.lighting.start(broken.cookie);
+      await new Promise<void>((done) => setImmediate(done));
+      assert.equal(broken.lighting.get(broken.cookie).state, "error");
+      assert.doesNotMatch(
+        JSON.stringify(broken.lighting.get(broken.cookie)),
+        /private registration/,
+      );
+    });
+
+    test("idle, unpaired, unapproved, remote-bound or uninstalled tests never launch a helper", async () => {
       const f = fixture();
       assert.equal(f.lighting.get(f.cookie).running, false);
       assert.throws(() => f.lighting.start("forged-cookie"), /pairing/);
@@ -173,47 +269,41 @@ describe(
         ["HOST", "0.0.0.0"],
         ["ROBOT_YOGA_LAB", "0"],
         ["ROBOT_YOGA_ALLOW_LIGHTING", "0"],
-        ["LOCALAPPDATA", ""],
       ]) {
         process.env[key] = value;
         assert.equal(f.lighting.get(f.cookie).state, "not-installed");
         assert.throws(
           () => f.lighting.start(f.cookie),
-          /installed and enabled/,
+          /installed for this Windows user/,
         );
         process.env[key] = values[key];
       }
       assert.equal(f.calls.length, 0);
+      assert.equal(f.lookups.length, 0);
       const missing = fixture(false);
-      assert.throws(
-        () => missing.lighting.start(missing.cookie),
-        /installed and enabled/,
-      );
+      missing.lighting.start(missing.cookie);
+      await Promise.resolve();
+      assert.equal(missing.lighting.get(missing.cookie).state, "not-installed");
       assert.equal(missing.calls.length, 0);
     });
 
-    test("launch uses the fixed private installation path and a secret-free pipe contract", () => {
+    test("launch uses the verified package alias and a secret-free pipe contract", async () => {
       const f = fixture();
       const initial = f.lighting.start(f.cookie);
       assert.equal(initial.state, "starting");
       assert.equal(initial.running, true);
+      assert.equal(f.calls.length, 0);
+      await Promise.resolve();
       const call = f.calls[0];
-      const executable = path.join(
-        values.LOCALAPPDATA,
-        "WoodenRobot",
-        "Lighting",
-        "RobotYogaLighting.exe",
-      );
-      assert.equal(call.executable, executable);
-      assert.ok(f.paths.every((candidate) => candidate === executable));
+      assert.equal(call.executable, aliasPath);
+      assert.equal(f.lookups.length, 1);
       assert.deepEqual(call.args, ["--parent-pid", String(process.pid)]);
       assert.equal(call.options.windowsHide, true);
       assert.deepEqual(call.options.stdio, ["pipe", "pipe", "ignore"]);
       assert.deepEqual(Object.keys(call.options.env as object).sort(), [
         "NODE_ENV",
         "SystemRoot",
-        "TEMP",
-        "TMP",
+        "WINDIR",
       ]);
       assert.doesNotMatch(
         JSON.stringify(call),
@@ -229,6 +319,7 @@ describe(
     test("detection without Windows ownership cannot send colours; ready enables allowlisted commands", async () => {
       const f = fixture();
       f.lighting.start(f.cookie);
+      await Promise.resolve();
       f.emit(nativeStatus("waiting"));
       assert.equal(f.lighting.get(f.cookie).state, "waiting");
       await assert.rejects(
@@ -284,7 +375,7 @@ describe(
 
     test("negative acknowledgements do not report a successful colour, and concurrent commands are rejected", async () => {
       const f = fixture();
-      f.ready();
+      await f.ready();
       const result = f.lighting.colour(f.cookie, "amber");
       const rejected = assert.rejects(result, /Windows did not apply/);
       await assert.rejects(
@@ -302,10 +393,11 @@ describe(
       );
     });
 
-    test("missing identity and ambiguous devices stop without sending a colour", () => {
+    test("missing identity and ambiguous devices stop without sending a colour", async () => {
       for (const unavailable of ["identity-required", "ambiguous", "error"]) {
         const f = fixture();
         f.lighting.start(f.cookie);
+        await Promise.resolve();
         f.emit(nativeStatus(unavailable));
         const status = f.lighting.get(f.cookie);
         assert.equal(status.state, unavailable);
@@ -321,7 +413,7 @@ describe(
     test("an unacknowledged colour times out and releases the helper", async (context) => {
       context.mock.timers.enable({ apis: ["setTimeout"] });
       const f = fixture();
-      f.ready();
+      await f.ready();
       const result = f.lighting.colour(f.cookie, "blue");
       const rejected = assert.rejects(result, /ended before/);
       context.mock.timers.tick(2501);
@@ -336,7 +428,7 @@ describe(
     test("mismatched acknowledgements stop the helper and reject the pending command", async () => {
       for (const change of [{ id: 999 }, { colour: "green" }, { ok: "yes" }]) {
         const f = fixture();
-        f.ready();
+        await f.ready();
         const result = f.lighting.colour(f.cookie, "blue");
         const rejected = assert.rejects(result, /ended before/);
         f.emit({
@@ -356,7 +448,7 @@ describe(
 
     test("duplicate acknowledgements fail closed and an old child's output cannot alter a new test", async () => {
       const f = fixture();
-      f.ready();
+      await f.ready();
       const result = f.lighting.colour(f.cookie, "blue");
       const ack = { version: 1, type: "ack", ...f.command(), ok: true };
       f.emit(ack);
@@ -364,14 +456,14 @@ describe(
       f.emit(ack);
       assert.equal(f.lighting.get(f.cookie).state, "error");
       const previous = f.current();
-      f.ready();
+      await f.ready();
       previous.output.emit("data", `${JSON.stringify(ack)}\n`);
       previous.child.emit("exit", 1);
       assert.equal(f.lighting.get(f.cookie).state, "ready");
       assert.equal(f.current().kills, 0);
     });
 
-    test("malformed or excessive native output closes both pipes without echoing native text", () => {
+    test("malformed or excessive native output closes both pipes without echoing native text", async () => {
       for (const output of [
         "not-json private native error\n",
         `${JSON.stringify({ version: 1, type: "unrecognized", secret: "private" })}\n`,
@@ -379,7 +471,7 @@ describe(
         "x".repeat(8193),
       ]) {
         const f = fixture();
-        f.ready();
+        await f.ready();
         f.current().output.emit("data", output);
         const status = f.lighting.get(f.cookie);
         assert.equal(status.state, "error");
@@ -395,10 +487,10 @@ describe(
       }
     });
 
-    test("revocation and loss of the browser's five-second lease stop control", () => {
+    test("revocation and loss of the browser's five-second lease stop control", async () => {
       for (const revoke of [false, true]) {
         const f = fixture();
-        f.ready();
+        await f.ready();
         if (revoke) revokeAccess(f.cookie);
         else f.advance(5001);
         f.lighting.checkLease();
@@ -410,9 +502,9 @@ describe(
       }
     });
 
-    test("five-minute deadline cannot be extended by valid polling and helper status", () => {
+    test("five-minute deadline cannot be extended by valid polling and helper status", async () => {
       const f = fixture();
-      f.ready();
+      await f.ready();
       const expiry = f.lighting.get(f.cookie).expiresAt;
       for (let seconds = 1; seconds < 300; seconds++) {
         f.advance(1000);
@@ -426,9 +518,9 @@ describe(
       assert.equal(f.current().kills, 1);
     });
 
-    test("browser polling cannot keep an unresponsive helper alive", () => {
+    test("browser polling cannot keep an unresponsive helper alive", async () => {
       const f = fixture();
-      f.ready();
+      await f.ready();
       f.advance(4000);
       f.lighting.get(f.cookie);
       f.advance(4001);
@@ -439,7 +531,7 @@ describe(
     test("manual stop and a helper crash reject unfinished commands and release resources", async () => {
       for (const crash of [false, true]) {
         const f = fixture();
-        f.ready();
+        await f.ready();
         const result = f.lighting.colour(f.cookie, "green");
         const rejected = assert.rejects(result, /ended before/);
         if (crash) f.current().child.emit("exit", 1);

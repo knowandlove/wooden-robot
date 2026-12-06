@@ -1,97 +1,113 @@
-# Native Yoga lighting helper (prepared, not installed)
+# Robot Yoga Lighting — full MSIX preparation
 
-This helper implements the native side of the paired loopback test page. It is
-not a service, startup task, network server, or sensor reader. The app opens its
-private anonymous stdin/stdout pipes and owns its lease. It does not run by itself.
+This is the native companion for the robot's paired, loopback-only light test.
+The executable and all assets live inside a full x64 MSIX. Distribution is planned
+through a private Microsoft Store audience so Store signing can coexist with
+Smart App Control. No self-signed certificate, Developer Mode, or security-policy
+change is part of this route.
 
-## Why this helper has an identity package
+The source is prepared and compile-tested. The unsigned no-argument status/help
+window was opened, inspected and closed in the normal Windows user session without
+hardware access. The package has not been submitted, certified or installed, and
+the lighting worker has not run. Package validation does not prove installed
+identity, redirected pipes, Windows background ownership or physical colours.
+Those need an approved Store install and a short live test.
 
-Microsoft requires package identity and the `com.microsoft.windows.lighting`
-app extension for a background process to control lighting while Chrome is in
-front. The unpackaged sensor worker can enumerate the ring but is not a supported
-background controller. This uses the supported external-location identity package;
-it never steals foreground focus or sends private HID reports.
+## Why full MSIX and an execution alias
 
-- [Dynamic Lighting background and packaging requirements](https://learn.microsoft.com/en-us/windows/apps/develop/devices-sensors/lighting-dynamic-lamparray)
-- [External-location identity packages](https://learn.microsoft.com/en-us/windows/apps/desktop/modernize/grant-identity-to-nonpackaged-apps)
-- [Microsoft lighting sample manifest](https://raw.githubusercontent.com/microsoft/Windows-universal-samples/main/Samples/LampArray/cs/Package.appxmanifest)
+Microsoft's standard background lighting API requires package identity and the
+`com.microsoft.windows.lighting` extension, enabling the user's Windows lighting
+priorities. The full package uses `packagedClassicApp`, medium integrity, and only
+the required `runFullTrust` capability. It has no external content, sparse `<msix>`
+executable identity, unvirtualized resource capability, startup task or service.
 
-## Preparation with existing tools
+The registered `RobotYogaLighting.exe` execution alias supports packaged activation
+with redirected standard streams. The robot must resolve the verified current-user
+registered package, then use its **package-specific** alias under
+`%LOCALAPPDATA%\Microsoft\WindowsApps\<exact package family>\RobotYogaLighting.exe`.
+Do not search PATH, use a global alias, copy the binary out of its package, or
+assume a direct launch of the installed payload has identity. Exact identity checks
+inside the helper fail closed before any hardware discovery.
 
-From `software/robot`, run `scripts/build-yoga-lighting.ps1` using an already
-permitted PowerShell session. It compiles with the installed Windows Framework
-compiler and OS metadata, writes only ignored `.next/yoga-lighting/` output, and
-does not execute the binary. `runtime/` contains the unsigned executable and its
-configuration/assets; `identity/` contains the package manifest/assets/public
-folder. The default publisher is deliberately unconfigured and cannot be packaged.
+Research favored this over the old sparse package: full MSIX can carry the whole
+application through Store signing; the alias preserves the existing private pipe
+transport without a network listener or a new IPC service.
 
-`native/yoga-lighting/test-policy.ps1` checks the isolated pure policy and identity
-consistency. It does not load `Program.cs`, enumerate hardware or run the helper.
+- [Generate a full MSIX with command-line tools](https://learn.microsoft.com/en-us/windows/msix/desktop/desktop-to-uwp-manual-conversion)
+- [Dynamic Lighting identity and priority requirements](https://learn.microsoft.com/en-us/windows/apps/develop/devices-sensors/lighting-dynamic-lamparray)
+- [Packaged launch and console stream behavior](https://learn.microsoft.com/en-us/windows/apps/dev-tools/winapp-cli/debugging)
+- [Execution alias manifest schema](https://learn.microsoft.com/en-us/uwp/schemas/appxpackage/uapmanifestschema/element-uap5-appexecutionalias)
+- [Store package requirements and signing](https://learn.microsoft.com/en-us/windows/apps/publish/publish-your-app/package-version-numbering?pivots=store-installer-msix)
 
-Preparing an unsigned MSIX additionally needs the Windows SDK's `MakeAppx.exe`,
-the actual signing publisher, and `-Package -Publisher '<certificate subject>'
--MakeAppxPath '<SDK tool path>'`. The script never downloads tools. Installing
-tools requires separate user approval. `/nv` is Microsoft's documented packaging
-option for files in an external location; it is not a signature or security bypass.
+## Public identity and build
 
-### Verified packaging on the Yoga — 6 December 2026
+`store-identity.json` contains the verified public Partner Center metadata for
+Robot Yoga Lighting (Store ID `9PLDWGLDDJNG`). This is not a key or certificate.
+The build reads this file by default; `-IdentityPath` can select another reviewed
+public metadata file. Package name, publisher, family, display names and version
+are embedded into the build together. The fixed application ID is `LightHelper`.
+Version `1.0.0.0` is the initial Store package version; the last component remains
+zero for Store submission.
 
-Jason approved adding Microsoft SDK BuildTools 10.0.26100.9457. It is locally
-extracted under `.next/yoga-sdk-buildtools/10.0.26100.9457/package/`; PATH and
-Windows settings are unchanged. The official NuGet archive matched its published
-SHA-512 hash, and all 40 x64 native tools/libraries verified as Microsoft-signed.
-The tool directory is `bin/10.0.26100.0/x64/` inside that package.
+From `software/robot`, using an already permitted PowerShell session:
 
-MakeAppx produced an unsigned external-location identity package for validation
-using the prepared placeholder publisher. A separate temporary layout containing
-all runtime files passed full MakeAppx semantic checks without `/nv`. `mt.exe`
-validated the native manifest and extracted the EXE's embedded manifest; its
-package name, publisher and application ID match the package manifest. No helper
-execution or registration was needed. The validation artifacts are deliberately
-named `RobotYogaLighting.validation-only.msix` and
-`RobotYogaLighting.semantic-check.msix`, both under `.next/yoga-lighting/`.
-They remain unsigned and are not ready to install. The release build script's
-`-Package` mode still requires the actual approved signing publisher.
+```powershell
+./scripts/build-yoga-lighting.ps1
+./native/yoga-lighting/test-policy.ps1
+./scripts/build-yoga-lighting.ps1 -Package -MakeAppxPath './build/yoga-sdk-buildtools/10.0.26100.9457/package/bin/10.0.26100.0/x64/MakeAppx.exe'
+```
 
-These checks do not prove Windows background ownership or physical colours.
-Jason requires a free route with Smart App Control on. The recommended route is
-now **full MSIX distribution through a private Microsoft Store audience**, with
-free Store signing. This source still builds the earlier external-location
-package: it has **not** been converted to a full Store package, submitted,
-certified or installed. The [free-route proposal](../../../docs/yoga-lighting-free-route.md)
-describes the required conversion and account handoff. Do not use a test
-certificate or Developer Mode as a substitute for SAC-compatible distribution.
+The existing Windows Framework compiler and OS metadata are used; no .NET SDK or
+dependency download is needed. The explicitly approved Microsoft SDK BuildTools
+10.0.26100.9457 supplies MakeAppx. The build script never installs or registers
+anything, runs the helper, signs, creates/trusts certificates, changes settings,
+or contacts Partner Center.
 
-## Earlier direct-distribution prerequisites — not the proposed Store route
+Output is ignored under `build/yoga-lighting/`, outside Next.js's disposable
+`.next/` output. Approved SDK tools are kept under `build/yoga-sdk-buildtools/`:
 
-These steps document the existing sparse-package implementation only. They are
-not instructions for Store deployment and are not approval to purchase signing.
-The proposed free route must instead keep the executable inside a full installed
-Store package and adapt the launcher to that package's identity and location.
+- `full-msix-layout-<unique suffix>/`: complete payload, with no stale files copied in.
+- `RobotYogaLighting.store-unsigned.msix`: full package for the Store workflow,
+  not a locally installable release.
+- `build-metadata.json`: matching public build identity, layout and immutable package
+  path, and package SHA-256. In package mode it updates only after successful
+  packaging; compile-only mode reports the layout without a package/hash.
 
-1. Select an approved trusted signing identity. Rebuild with its exact publisher
-   subject so the embedded and package manifests agree.
-2. Produce the identity MSIX using the official SDK. Sign both the executable and
-   the package through the approved trusted signing process; validate signatures.
-3. After explicit installation approval, place the runtime in its final per-user
-   location outside the repo and register the signed identity package against that
-   exact location. The app's launcher must use that same executable path.
-4. If necessary, with the user's approval select **Robot Yoga Lighting** in
-   Windows **Dynamic Lighting → Background light control**. Runtime availability,
-   colour changes, release on stop, and disconnect/reconnect still need a live test.
+`-Package -ValidationOnly` produces a separately named placeholder package and
+`build-metadata.validation-only.json`; it is never a Store submission artifact.
+Both modes use MakeAppx semantic validation. There is no `/nv` bypass.
+The build includes title/product/company/version resources and generated simple
+ring logos; it includes no signing material, secrets or sensor data.
 
-No signing material is generated, accepted as a script argument, or stored here.
-The publisher subject is public metadata, not a key. Do not commit certificates,
-private keys or passwords. A self-signed development certificate is not a substitute
-for Smart App Control's trusted-provider requirement. Do not disable SAC or enable
-Developer Mode to make this prepared build run.
-[SAC signing requirements](https://learn.microsoft.com/en-us/windows/apps/develop/smart-app-control/code-signing-for-smart-app-control)
+## Public launch and diagnostics
 
-## Runtime contract
+Opening the installed app from Start shows a small visible status/help window.
+It checks its own package identity only. It does not discover a device, read
+sensors, open a microphone, change a light or contact a server. Closing that
+window exits it. A separately running paired-page light test must be stopped on
+that page; the help text makes this distinction explicit.
 
-Launch `RobotYogaLighting.exe --parent-pid <server PID>` with stdin/stdout
-redirected. Interactive execution refuses access. The process first verifies
-registered package identity; missing identity emits `identity-required` and exits.
+`RobotYogaLighting.exe --identity` with redirected stdout produces one JSON line,
+without discovering or opening hardware:
+
+```text
+{version:1,type:"identity",packageName,publisher,packageFamilyName,applicationId,packageVersion,executable,protocolVersion:1,hasPackageIdentity}
+```
+
+This is a separate invocation, not an additional worker protocol frame. Values
+are public build metadata. `hasPackageIdentity` checks exact name, publisher,
+family, version and application user-model ID; a same-name package from another
+publisher is rejected. The unsigned diagnostic ran successfully with redirected
+stdout and the launcher's minimal environment: protocol 1 and matching public
+build metadata, with `hasPackageIdentity=false` as expected before installation.
+This does not verify activation through the installed execution alias.
+
+## Paired worker contract — unchanged protocol version 1
+
+The robot launches `RobotYogaLighting.exe --parent-pid <server PID>` with private
+redirected stdin/stdout. Missing or mismatched identity emits `identity-required`
+and exits before device enumeration. Invalid arguments or interactive worker
+execution fail without touching hardware.
 
 Input is canonical ASCII lines (LF only), maximum 80 characters:
 
@@ -105,29 +121,43 @@ stop
 ```
 
 Colour IDs must increase and fit a positive 32-bit integer. At most eight colour
-commands can be queued and 20 input lines can arrive in a second. Invalid input or
-EOF terminates the worker. The parent sends `ping` only while its paired page owns
-the test. An independent watchdog exits after five seconds without a ping, parent
-exit, explicit stop, or five minutes total, including a stalled native call.
+commands can queue and 20 input lines can arrive per second. Invalid input or EOF
+terminates the worker. The parent sends `ping` only while its paired page owns the
+test. An independent watchdog exits after five seconds without a ping, parent
+exit, explicit stop, or five minutes total, including a stalled native call. A
+held parent-process handle prevents a recycled PID from renewing the test.
 
 Output is bounded JSONL, protocol version 1. Status states are `ready`, `waiting`,
 `no-device`, `identity-required`, `ambiguous`, and `error`; metadata is limited to
 device/lamp counts and minimum update interval. Acknowledgements contain the
-validated sequence ID, palette name and success or a fixed reason. No device IDs,
-exception messages, PC names or sensor data leave the helper.
+validated sequence ID, palette and success or a fixed reason. No device IDs,
+exception messages, PC names or sensor readings leave the worker.
 
-This demo requires **exactly one total Windows lighting device** before opening
-anything. The current Yoga meets that condition. Additional lighting devices
-disable the demo with `ambiguous`, and the helper exits. The sole candidate is
+The demo requires **exactly one total Windows lighting device** before opening
+anything. Additional devices cause `ambiguous` and exit. The sole candidate is
 opened for metadata and must match vendor 6127, product 25305, 24 lamps and `Scene`
-kind before any colour or brightness write. A mismatch causes a prompt exit with
-no light commands. The Yoga's enumeration object does not expose standard
-vendor/product/device-instance properties; parsing its opaque device ID or opening
-every array to find the ring would be unsafe guesses. A future explicit local
-selection of a pinned opaque device ID could remove this conservative limitation.
-Device arrival/removal and
-availability changes are respected. Only explicit palette commands write anything,
-at no more than five updates per second (or the device's slower limit). Brightness
-is capped at 20%. A successful API acknowledgement is not physical colour proof.
-On exit Windows resumes its selected controller/default effect; the API does not
-provide the previous colour, so the helper never claims to restore it.
+before any colour or brightness write. A mismatch causes a prompt exit without
+light commands. The Yoga's enumeration object does not expose standard vendor,
+product or device-instance properties; the helper does not parse opaque IDs or
+open every array to find a match.
+
+Arrival/removal and availability changes are respected. Only explicit colour
+commands write anything, at no more than five updates per second (or the device's
+slower limit), capped at 20% brightness. A successful API acknowledgement is not
+physical colour proof. Process exit releases Windows ownership; it cannot promise
+to restore an unknown previous colour.
+
+## Preparation checks
+
+The hardware-free policy script runs only `LightingPolicy.cs` and inspects source
+metadata/manifests. It does not load the worker or access hardware. Current checks
+cover ring rejection, exact identity rejection, lease expiry, canonical bounded
+commands, brightness/rate limits, and full-package/alias declarations.
+
+The prepared placeholder and actual-identity packages both passed MakeAppx
+semantic validation. The actual package was inspected as an archive; its payload,
+name, publisher and version match the build. SDK `mt.exe` extracted the embedded
+native manifest and confirmed no sparse identity. File version metadata matches
+the package. A separate no-argument preview verified the status/help UI and its
+expected missing-installed-identity message. The installed alias, Store
+certification and device control remain unverified.

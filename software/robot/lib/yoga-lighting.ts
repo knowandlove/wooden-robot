@@ -1,7 +1,9 @@
 import { spawn, type ChildProcess } from "node:child_process";
-import { existsSync } from "node:fs";
-import path from "node:path";
 import { readAccess } from "./local-access";
+import {
+  resolveInstalledYogaLighting,
+  type LightingResolution,
+} from "./yoga-lighting-package";
 
 export const YOGA_COLOURS = ["blue", "amber", "green", "off"] as const;
 export type YogaColour = (typeof YOGA_COLOURS)[number];
@@ -27,7 +29,7 @@ export type YogaLightingStatus = {
 };
 const details: Record<LightingState, string> = {
   "not-installed":
-    "The Windows lighting helper must be installed and enabled before this test can run.",
+    "The Store lighting helper must be installed for this Windows user and this local test enabled before it can run.",
   stopped: "Light test stopped. Windows controls the ring.",
   starting: "Opening the registered Windows lighting helper…",
   ready: "Ready for a colour command. Brightness is limited to 20%.",
@@ -35,7 +37,7 @@ const details: Record<LightingState, string> = {
     "Ring detected. Windows has not given this helper control; check Background light control in Dynamic Lighting settings.",
   "no-device": "The Yoga ring is not currently exposed to this helper.",
   "identity-required":
-    "Windows app registration is missing or does not match this helper. No colour was sent.",
+    "The installed Store package, execution alias or configured identity does not match this helper. No colour was sent.",
   ambiguous:
     "More than one Windows lighting device was found. This demo requires a single attached lighting device.",
   error:
@@ -110,30 +112,23 @@ export class YogaLighting {
   private lastColour = -Infinity;
   private sequence = 0;
   private pending?: Pending;
+  private lookup?: AbortController;
 
   constructor(
     private readonly run = spawn,
     private readonly now = Date.now,
-    private readonly installed = existsSync,
+    private readonly resolvePackage: (
+      signal: AbortSignal,
+    ) => Promise<LightingResolution> = resolveInstalledYogaLighting,
   ) {}
 
-  private executable() {
-    const root = process.env.LOCALAPPDATA;
-    if (
-      process.platform !== "win32" ||
-      !root ||
-      process.env.HOST !== "127.0.0.1" ||
-      process.env.ROBOT_YOGA_LAB !== "1" ||
-      process.env.ROBOT_YOGA_ALLOW_LIGHTING !== "1"
-    )
-      return null;
-    const executable = path.join(
-      root,
-      "WoodenRobot",
-      "Lighting",
-      "RobotYogaLighting.exe",
+  private enabled() {
+    return (
+      process.platform === "win32" &&
+      process.env.HOST === "127.0.0.1" &&
+      process.env.ROBOT_YOGA_LAB === "1" &&
+      process.env.ROBOT_YOGA_ALLOW_LIGHTING === "1"
     );
-    return this.installed(executable) ? executable : null;
   }
 
   get(cookie: string): YogaLightingStatus {
@@ -143,16 +138,17 @@ export class YogaLighting {
     if (this.owner && session.nonce !== this.owner.nonce)
       throw new Error("Another paired page owns this light test.");
     if (this.owner) this.owner.touched = this.now();
-    if (!this.child && this.status.state === "stopped" && !this.executable())
+    // GET is memory-only: the page polls frequently. Package registration is
+    // inspected only after an explicit Start, never while viewing this status.
+    if (!this.owner && this.status.state === "stopped" && !this.enabled())
       return state("not-installed");
     return structuredClone(this.status);
   }
 
   start(cookie: string): YogaLightingStatus {
     this.get(cookie);
-    if (this.child) return this.get(cookie);
-    const executable = this.executable();
-    if (!executable) throw new Error(details["not-installed"]);
+    if (this.owner) return this.get(cookie);
+    if (!this.enabled()) throw new Error(details["not-installed"]);
     const session = readAccess(cookie)!;
     const now = this.now();
     this.owner = {
@@ -169,21 +165,54 @@ export class YogaLighting {
     this.buffer = "";
     this.lastMessage = now;
     this.lastColour = -Infinity;
+    const lookup = new AbortController();
+    this.lookup = lookup;
+    // Re-resolve on every new test so a Store update/uninstall cannot leave a
+    // stale executable path cached. Concurrent Start requests share this lookup.
+    this.timer = setInterval(() => {
+      this.checkLease();
+      if (this.child) this.write("ping\n");
+    }, 500);
+    this.timer.unref();
+    void this.prepare(lookup);
+    return this.get(cookie);
+  }
+
+  private async prepare(lookup: AbortController) {
+    let resolution: LightingResolution;
+    try {
+      resolution = await this.resolvePackage(lookup.signal);
+    } catch {
+      resolution = { state: "error" };
+    }
+    // A stopped/revoked/replaced test must never spawn after a slow query ends.
+    if (lookup.signal.aborted || this.lookup !== lookup) return;
+    this.checkLease();
+    if (this.lookup !== lookup) return;
+    this.lookup = undefined;
+    if (resolution.state !== "resolved") {
+      this.stopInternal(resolution.state);
+      return;
+    }
+    this.launch(resolution.executable);
+  }
+
+  private launch(executable: string) {
+    this.lastMessage = this.now();
     let child: ChildProcess;
     try {
       child = this.run(executable, ["--parent-pid", String(process.pid)], {
         windowsHide: true,
         stdio: ["pipe", "pipe", "ignore"],
         env: {
-          NODE_ENV: process.env.NODE_ENV,
-          SystemRoot: process.env.SystemRoot,
-          TEMP: process.env.TEMP,
-          TMP: process.env.TMP,
+          NODE_ENV: "production",
+          SystemRoot: "C:\\Windows",
+          WINDIR: "C:\\Windows",
         },
       });
     } catch {
       this.stopInternal("error");
-      throw new Error(details.error);
+      return;
     }
     this.child = child;
     child.stdout?.setEncoding("utf8");
@@ -248,13 +277,7 @@ export class YogaLighting {
     child.on("exit", () => {
       if (this.child === child) this.stopInternal("error");
     });
-    this.timer = setInterval(() => {
-      this.checkLease();
-      if (this.child === child) this.write("ping\n");
-    }, 500);
-    this.timer.unref();
     this.write("ping\n");
-    return this.get(cookie);
   }
 
   async colour(
@@ -299,12 +322,14 @@ export class YogaLighting {
     if (!this.owner) return;
     const now = this.now();
     if (
+      !this.enabled() ||
       !readAccess(this.owner.cookie) ||
       now >= this.owner.expires ||
       now - this.owner.touched > 5000
     )
       this.stopInternal();
-    else if (now - this.lastMessage > 8000) this.stopInternal("error");
+    else if (this.child && now - this.lastMessage > 8000)
+      this.stopInternal("error");
   }
   stop(cookie: string) {
     this.get(cookie);
@@ -312,6 +337,9 @@ export class YogaLighting {
     return state("stopped");
   }
   stopInternal(reason: LightingState = "stopped") {
+    const lookup = this.lookup;
+    this.lookup = undefined;
+    lookup?.abort();
     const child = this.child;
     this.child = undefined;
     this.owner = undefined;

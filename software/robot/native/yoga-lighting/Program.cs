@@ -2,7 +2,6 @@ using System;
 using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Globalization;
-using System.Runtime.InteropServices;
 using System.Text;
 using System.Threading;
 using Windows.Devices.Enumeration;
@@ -12,7 +11,7 @@ using Windows.UI;
 
 namespace WoodenRobot.YogaLighting
 {
-    // No network, recording, sensors, UI, startup registration or settings writes.
+    // No network, recording, sensors, startup registration or settings writes.
     // Only the parent owns the redirected anonymous pipes. Package registration
     // and trusted signing are prerequisites, never attempted by this executable.
     internal sealed class Program
@@ -28,23 +27,25 @@ namespace WoodenRobot.YogaLighting
         private long lastPing, lastStatus, lastWrite = -300001;
         private string selectionState = "no-device";
 
-        [DllImport("kernel32.dll", CharSet = CharSet.Unicode)]
-        private static extern int GetCurrentPackageFamilyName(ref uint length, StringBuilder name);
-
-        private static bool HasIdentity()
-        {
-            uint length = 0;
-            if (GetCurrentPackageFamilyName(ref length, null) != 122 || length == 0 || length > 256)
-                return false;
-            StringBuilder name = new StringBuilder((int)length);
-            return GetCurrentPackageFamilyName(ref length, name) == 0 &&
-                name.ToString().StartsWith(LightingPolicy.PackageName + "_", StringComparison.Ordinal);
-        }
-
         [MTAThread]
         private static int Main(string[] args)
         {
-            // Direct interactive execution does not acquire or write any device.
+            // Start-menu launch is a visible, hardware-free status/help window.
+            if (args.Length == 0)
+            {
+                Thread ui = new Thread(StatusWindow.Run);
+                ui.SetApartmentState(ApartmentState.STA);
+                ui.Start();
+                ui.Join();
+                return 0;
+            }
+            // The identity handshake cannot enumerate or acquire any device.
+            if (args.Length == 1 && args[0] == "--identity")
+            {
+                if (!Console.IsOutputRedirected) return 2;
+                IdentityInformation.Write();
+                return 0;
+            }
             if (!Console.IsInputRedirected || !Console.IsOutputRedirected) return 2;
             int parentId;
             if (args.Length != 2 || args[0] != "--parent-pid" ||
@@ -53,7 +54,7 @@ namespace WoodenRobot.YogaLighting
             Program worker = new Program();
             try
             {
-                if (!HasIdentity())
+                if (!IdentityInformation.HasExpectedIdentity())
                 {
                     worker.WriteStatus("identity-required");
                     return 3;

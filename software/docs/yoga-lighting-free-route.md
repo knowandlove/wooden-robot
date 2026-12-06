@@ -1,91 +1,130 @@
-# Free lighting deployment proposal
+# Free lighting deployment — prepared private Store route
 
-6 December 2026 — proposal for Jason's review, not an approved Store submission.
+Jason accepted the free full-MSIX route and completed the individual developer
+account setup. Partner Center product **9PLDWGLDDJNG — Robot Yoga Lighting** has a
+draft submission. **Private audience**, the one-member **Robot Yoga owner** group,
+and **USD 0** are saved; automatic public release is unset. The package has not
+been uploaded, submitted, certified or installed.
 
-## Recommendation
+The new individual onboarding is free, and Microsoft signs accepted Store MSIX
+packages during publishing. This avoids a signing subscription while retaining
+Smart App Control and Windows lighting arbitration. No source publication or
+repository licence change is required by this route. [Registration][registration],
+[Store signing][signing], [private audience][audience].
 
-Package the lighting helper as a **full MSIX app**, distributed through a
-**private Microsoft Store audience containing only Jason**. The new Individual
-developer onboarding is free, and Microsoft signs Store MSIX packages after
-certification. This route requires no signing subscription and keeps Smart App
-Control enabled. Start account registration at `storedeveloper.microsoft.com`;
-other entry points can show the legacy paid flow. [Registration][registration], [Store signing][signing].
+## Implementation now prepared
 
-The current source prepares a **sparse identity package** with an external executable.
-It has not been converted to the proposed full Store package.
-Sparse packages cannot use direct MSIX Store submission. The full package must
-contain the executable and assets; its installed files stay inside the package.
-Store signing is not a signature for an arbitrary executable copied elsewhere. [Distribution formats][distribution].
-Robot-driven physical colour changes remain unverified, even though Windows now detects the ring.
+The previous sparse identity package is superseded by a **full x64 MSIX** containing
+the executable, configuration and logos. It uses the verified public Partner Center
+identity in `software/robot/native/yoga-lighting/store-identity.json`, the documented
+lighting extension, only the needed `runFullTrust` restricted capability, and a
+package-specific execution alias. No external EXE is deployed under a custom
+LocalAppData folder. Store signing applies to this installed package, not arbitrary
+copies of its executable. [Package formats][distribution], [lighting requirements][lighting].
 
-## Implementation to prepare
+The robot resolves the current user's exact healthy registered package before each
+explicit Start, checks its identity and manifest, then launches its package-specific
+alias with private redirected pipes. The helper independently verifies its exact
+name, publisher, family, version and application ID before device enumeration.
+The expected release is **1.0.0.0**; subsequent Store updates require a coordinated
+robot deployment of `store-identity.json`. Independent automatic Store helper
+updates are not yet a supported release flow.
 
-- Keep the paired `127.0.0.1` page, private command pipe, bounded test lease,
-  parent/heartbeat checks, fixed colours and 20% brightness cap. Presence and
-  tap data remain on the Yoga. Lighting needs no runtime cloud service or voice key.
-- Build the full package using Partner Center's assigned identity. Adapt runtime
-  identity checks and the launcher to resolve the installed package safely,
-  instead of starting the old external executable. Retain the documented
-  `com.microsoft.windows.lighting` extension. [Lighting requirements][lighting].
-- Add a small visible launch/status window explaining the Yoga and local robot
-  requirements, whether control is available, and how to stop the test. This is
-  our proposed way to make first launch understandable and unsupported hardware
-  diagnosable; it is not a claim that every background app must have a window.
-- Prepare the `runFullTrust` justification, privacy-policy URL, accurate listing,
-  screenshots, age-rating answers and certification notes. Disclose the local
-  companion dependency and explain how reviewers can test it. Store approval of
-  the restricted capability is required. [Capabilities][capabilities], [Policies][policies].
-- Validate package identity/assets and repeat the local pairing/lifecycle tests.
-  After Store installation, verify native availability, physical colours and
-  return of control to Windows. Package preparation alone cannot prove these.
+The paired page remains on `127.0.0.1`, with separate sensor/lighting opt-ins,
+five-minute tests, five-second leases, parent-process checks, fixed colours and
+a 20% brightness cap. Lighting requires no microphone, voice key or runtime cloud
+service. The visible no-argument status/help window explains the Yoga, Windows
+Dynamic Lighting and paired-page requirements without opening hardware.
+[Native implementation and build](../robot/native/yoga-lighting/README.md).
 
-## Jason's steps and approval boundaries
+Approved Microsoft SDK tools are under ignored `software/robot/build/yoga-sdk-buildtools/`.
+Native outputs are under `software/robot/build/yoga-lighting/`, safe from Next.js
+`.next/` cleanup. Prepared artifact: **RobotYogaLighting.store-unsigned.msix**,
+version **1.0.0.0**, SHA-256:
 
-1. Accept or decline this Store route. Creating an account is not authorized yet.
-2. If accepted, complete Microsoft sign-in, government-ID/selfie verification and
-   developer terms directly with Microsoft. Credentials and identity documents
-   stay out of chat and the repository.
-3. Review the finished package, privacy text, listing and audience before approving
-   upload/submission. Choose **Private audience on the first submission**, add
-   Jason's personal Microsoft account, and leave automatic public release unset.
-   A work/school account cannot acquire it; “not discoverable” alone is not private.
-   A public submission cannot later become private. [Audience rules][audience].
-4. After certification, separately approve installation from the private Store
-   listing on the Yoga and any required Windows lighting-priority adjustment.
+`1DCDAF8E906E83EDADA29ED03538373216F678E8D0BDF9791C3762E21855DF82`
 
-Private distribution still requires certification; Microsoft's stated process
-can take up to three business days, with restricted-capability review potentially
-adding time. Acceptance is not guaranteed. This proposal adds no open-source
-publication or repository licence-change requirement. [Certification][certification].
+`build-metadata.json` records the immutable package path and hash after successful
+packaging. This unsigned local artifact is not installed or a completed Store release.
+
+## What has been verified
+
+- **66 core tests**, TypeScript, production webpack build and synthetic Chrome
+  pairing, remote-denial, lifecycle and layout checks pass.
+- Native compilation, **54 hardware-free policy/manifest checks**, full MakeAppx
+  semantic validation, and archive/embedded-manifest inspection pass. There is no
+  sparse identity and no skipped semantic validation.
+- The actual unsigned executable's **help-only, no-argument path** was successfully
+  previewed as the normal Windows user, then closed. It performed no sensor reads
+  or light writes. This does not verify signed installed alias activation, inherited
+  pipes, Windows background ownership or physical colours.
+- The separate `--identity` diagnostic ran with a minimal environment and redirected
+  stdout, returning exit 0, protocol 1, matching public build metadata and
+  `hasPackageIdentity=false`, expected for the unpackaged launch. This confirms the
+  diagnostic response, not the installed package-specific alias or worker path.
+- The initial desktop-control launch failure was not proof of SAC blocking.
+  No matching helper 3077/3033 events appeared in the checked 40-minute Code Integrity
+  window. SAC and command approvals remain on; no certificate, Developer Mode,
+  trust-store or protection changes were made.
+
+The screenshot gap is resolved. Jason enlarged the Remote Desktop display to
+**2560×1440**, and a genuine capture of the actual help window is **2560×1392**.
+Format-only conversion created `build/yoga-lighting/status-window-large.png`
+(**225,892 bytes**), with no resizing or overlays. SHA-256:
+
+`9CB812DDEC2D9A92CE0E6ACF1A7191ACABB5F1272A3E1FC37746E3A13866AF72`
+
+It meets Microsoft's **PNG, minimum 1366×768** desktop requirements and accurately
+shows **no matching installed identity**. It is local ignored build output, not
+uploaded or evidence of installed success. The physical panel remains **1024×600**.
+[Screenshot requirements][screenshots].
+
+## Remaining submission and installation steps
+
+The detailed materials live in the [Store submission checklist](yoga-lighting-store/submission-checklist.md),
+[listing](yoga-lighting-store/listing.md), [privacy policy](yoga-lighting-store/privacy.md)
+and [certification notes](yoga-lighting-store/certification.md).
+
+1. Review the prepared genuine screenshot and complete the reviewer setup,
+   accessible privacy URL, listing and age-rating questionnaire. Review any contact
+   disclosure or terms with Jason; credentials and identity documents never enter
+   chat or the repository. No rating or WACK pass is assumed.
+2. Jason reviews the finished package, text, screenshot and private audience, then
+   approves upload/submission. The existing one-owner private audience must stay
+   private; “not discoverable” alone is not private distribution. [Audience rules][audience].
+3. Address certification findings. Restricted-capability and companion/hardware
+   requirements must be explained accurately; the help window alone is not physical
+   functionality proof. Approval and timing are not guaranteed. [Capabilities][capabilities],
+   [policies][policies], [certification][certification].
+4. After certification, separately approve private Store installation and any
+   necessary Windows lighting-priority change. Then verify installed identity/alias,
+   pipes, Blue/Amber/Green/Off, Stop, page hide/close, five-minute expiry and release
+   back to Windows. API acknowledgements do not replace physical observation.
 
 ## Other free routes checked
 
-- **OpenRGB 1.1:** the official Windows x64 portable archive was downloaded only
-  for signature inspection. `OpenRGB.exe` and 13 bundled DLLs were `NotSigned`;
-  two DirectX DLLs were Microsoft-signed. Nothing was executed or installed.
-  This does not prove SAC blocks that build: reputation can also permit unsigned
-  software. It does mean neither SAC acceptance nor Yoga control is verified.
-  Local evidence is in ignored `.next/free-lighting-research/openrgb-signatures.json`.
-  [Official release][openrgb], [SAC trust rules][sac].
+- **OpenRGB 1.1:** an official portable archive was downloaded for signature
+  inspection only. Its EXE and 13 DLLs were unsigned; two DirectX DLLs were
+  Microsoft-signed. Nothing was run or installed. This did not establish either
+  SAC acceptance or rejection, or Yoga control. [Official release][openrgb], [SAC rules][sac].
 - **Artemis / SignalRGB:** Artemis's documented LampArray companion trusts a
-  self-signed certificate; that does not establish SAC compatibility. SignalRGB
-  documents most Local API endpoints as Pro features, so no free robot-control
-  route was established. [Artemis companion][artemis], [SignalRGB API][signalrgb].
-- **SignPath Foundation:** free trusted signing is conditional on an approved
-  open-source licence, a released/documented project and verifiable builds.
-  This repo has no selected licence; applying would need a separate decision
-  and Foundation acceptance. [Eligibility][signpath].
-- **Chrome WebHID:** explicit permission and standard HID report access make a
-  read-only feasibility probe conceivable, but access to this ring and coexistence
-  with Windows lighting ownership are unverified. It is not an established
-  substitute for the documented background LampArray controller: Chrome uses
-  direct HID handles rather than LampArray's user-priority arbitration. A
-  successful open alone would not prove write access or compatible ownership.
-  No device permission was granted and no reports were sent.
-  [Chrome API][webhid], [Windows handle implementation][chrome-hid],
-  [Windows lighting ownership][lighting].
+  self-signed certificate, which does not establish SAC compatibility. SignalRGB
+  documents most Local API endpoints as Pro features; no free robot-control route
+  was established. [Artemis][artemis], [SignalRGB API][signalrgb].
+- **SignPath Foundation:** free trusted signing requires eligibility, an approved
+  open-source licence, a released/documented project and verifiable builds. No
+  repo licence change or Foundation application is authorized. [Eligibility][signpath].
+- **Chrome WebHID:** access to this ring and coexistence with Windows ownership
+  remain unverified. Chrome uses direct HID handles, not LampArray's user-priority
+  arbitration; a successful open alone would not prove usable control. No device
+  permission was granted or raw reports sent. Do not claim a universal Windows
+  exclusive-handle rule without evidence. [Chrome API][webhid], [implementation][chrome-hid].
 
-**Current step:** research found a free supported path; waiting for Jason to accept the Store account/verification flow before converting and submitting.
+**Current step:** full package, private Store draft and genuine compliant screenshot
+prepared; help-only preview and unpackaged identity diagnostic verified. Waiting on
+remaining rating/reviewer materials and final submission approval, followed by
+certification and separately approved installation. Physical colours remain pending;
+no additional physical task or BIOS work is needed now.
 
 [registration]: https://learn.microsoft.com/en-us/windows/apps/publish/whats-new-individual-developer
 [signing]: https://learn.microsoft.com/en-us/windows/apps/publish/faq/get-started-with-the-microsoft-store
@@ -95,6 +134,7 @@ publication or repository licence-change requirement. [Certification][certificat
 [policies]: https://learn.microsoft.com/en-us/windows/apps/publish/store-policies
 [audience]: https://learn.microsoft.com/en-us/windows/apps/publish/publish-your-app/msix/visibility-options
 [certification]: https://learn.microsoft.com/en-us/windows/apps/publish/publish-your-app/msix/app-certification-process
+[screenshots]: https://learn.microsoft.com/en-us/windows/apps/publish/publish-your-app/msix/screenshots-and-images
 [openrgb]: https://openrgb.org/releases.html
 [sac]: https://learn.microsoft.com/en-us/windows/security/application-security/application-control/app-control-for-business/design/create-appcontrol-policy-for-lightly-managed-devices
 [artemis]: https://raw.githubusercontent.com/Artemis-RGB/Artemis.Plugins.Devices.DynamicLighting/master/README.md

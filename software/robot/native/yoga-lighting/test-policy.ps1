@@ -35,11 +35,25 @@ foreach ($invalid in @(-1,[double]::NaN,[double]::PositiveInfinity,60001)) {
 }
 Confirm ($policy::Brightness -eq 0.20) 'brightness ceiling'
 Confirm ($policy::LifetimeMs -eq 300000 -and $policy::LeaseMs -eq 5000) 'bounded lifetime constants'
+Confirm ($policy::MatchesIdentity('app','CN=publisher','app_family','app','CN=publisher','app_family')) 'exact identity accepted'
+Confirm (-not $policy::MatchesIdentity('app','CN=publisher','app_family','app.attacker','CN=publisher','app_family')) 'package prefix rejected'
+Confirm (-not $policy::MatchesIdentity('app','CN=publisher','app_family','app','CN=other','app_family')) 'different publisher rejected'
+Confirm (-not $policy::MatchesIdentity('app','CN=publisher','app_family','app','CN=publisher','app_other')) 'different family rejected'
+Confirm (-not $policy::MatchesIdentity('app','CN=publisher','app_family','App','CN=publisher','app_family')) 'noncanonical identity rejected'
+Confirm (-not $policy::MatchesIdentity('','','','','','')) 'empty identity rejected'
 [xml]$package = Get-Content -LiteralPath (Join-Path $PSScriptRoot 'AppxManifest.xml') -Raw
 [xml]$app = Get-Content -LiteralPath (Join-Path $PSScriptRoot 'app.manifest') -Raw
-Confirm ($package.Package.Identity.Name -eq $policy::PackageName) 'package name matches runtime gate'
-Confirm ($app.assembly.msix.packageName -eq $package.Package.Identity.Name) 'embedded package name matches'
-Confirm ($app.assembly.msix.publisher -eq $package.Package.Identity.Publisher) 'publisher matches'
-Confirm ($app.assembly.msix.applicationId -eq $package.Package.Applications.Application.Id) 'application identity matches'
-Confirm ($package.Package.Applications.Application.Extensions.Extension.AppExtension.Name -eq 'com.microsoft.windows.lighting') 'background lighting extension declared'
+$identity = Get-Content -LiteralPath (Join-Path $PSScriptRoot 'store-identity.json') -Raw | ConvertFrom-Json
+Confirm ($package.Package.Identity.ProcessorArchitecture -eq 'x64') 'native architecture declared'
+Confirm ($null -eq $app.SelectSingleNode('//*[local-name()="msix"]')) 'no sparse executable identity'
+Confirm ($null -eq $package.SelectSingleNode('//*[local-name()="AllowExternalContent"]')) 'full package only'
+Confirm ($package.Package.Applications.Application.GetAttribute('RuntimeBehavior','http://schemas.microsoft.com/appx/manifest/uap/windows10/10') -eq 'packagedClassicApp') 'full classic app runtime'
+Confirm ($package.Package.Applications.Application.Id -eq $identity.applicationId) 'fixed application ID'
+Confirm ($package.Package.Applications.Application.Executable -eq $identity.executable) 'fixed executable'
+Confirm ($package.SelectSingleNode('//*[local-name()="AppExtension"]').Name -eq 'com.microsoft.windows.lighting') 'background lighting extension declared'
+Confirm ($package.SelectSingleNode('//*[local-name()="ExecutionAlias"]').Alias -eq $identity.executable) 'fixed execution alias'
+Confirm ($package.SelectSingleNode('//*[local-name()="AppExecutionAlias"]').GetAttribute('Subsystem','http://schemas.microsoft.com/appx/manifest/uap/windows10/10') -eq 'console') 'alias supports redirected console streams'
+Confirm ($package.SelectNodes('//*[local-name()="Capability"]').Count -eq 1 -and $package.SelectSingleNode('//*[local-name()="Capability"]').Name -eq 'runFullTrust') 'only necessary desktop restricted capability'
+Confirm ($package.Package.Applications.Application.VisualElements.GetAttribute('AppListEntry') -ne 'none') 'visible Start entry'
+Confirm ($identity.packageFamilyName.StartsWith($identity.packageName + '_',[StringComparison]::Ordinal)) 'public package family belongs to configured name'
 [pscustomobject]@{ policyChecksPassed=$checks; hardwareAccessed=$false; helperExecuted=$false } | ConvertTo-Json -Compress
