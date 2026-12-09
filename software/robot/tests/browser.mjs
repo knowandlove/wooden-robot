@@ -96,17 +96,16 @@ try {
   assert.equal(await panel.getAttribute("data-presentation"), "physical");
   assert.equal(await panel.getAttribute("data-rotation"), "0");
   if (managed) assert.equal((await state()).settings.screenRotation, 0);
+  await face.locator('[data-capture="off"]').waitFor();
   assert.equal(
     await face.locator("main").innerText(),
-    "",
-    "Physical face contains no text labels",
+    "MIC OFF",
+    "Physical face shows the microphone privacy indicator",
   );
   assert.equal(
-    await face
-      .locator("a, button, input, select, textarea, [role=status]")
-      .count(),
+    await face.locator("a, button, input, select, textarea").count(),
     0,
-    "Physical face contains no controls, links, or status markup",
+    "Physical face contains no simulator controls or links",
   );
   assert.deepEqual(
     await panel.evaluate((c) => {
@@ -206,7 +205,7 @@ try {
   await page.getByRole("button", { name: /Overview/ }).click();
   await command({ type: "move", pan: 0, tilt: 0 });
   console.log(
-    "PASS eyes-only full-bleed 1024x600 face, upright default, no head transforms, and retained phone preview",
+    "PASS full-bleed 1024x600 face with privacy indicator, upright default, no head transforms, and retained phone preview",
   );
 
   assert.ok(
@@ -271,9 +270,19 @@ try {
     .click();
   await page.getByText("Cartridge saved. Ready to insert.").waitFor();
   added = (await state()).cartridges.find((c) => c.name === "Browser test").id;
-  await page
-    .getByRole("button", { name: "Insert Browser test cartridge", exact: true })
-    .click();
+  await Promise.all([
+    page.waitForResponse(
+      (response) =>
+        response.url().endsWith("/api/command") &&
+        response.request().method() === "POST",
+    ),
+    page
+      .getByRole("button", {
+        name: "Insert Browser test cartridge",
+        exact: true,
+      })
+      .click(),
+  ]);
   assert.equal((await state()).activeCartridge, added);
   console.log("PASS create and insert cartridge via phone UI");
 

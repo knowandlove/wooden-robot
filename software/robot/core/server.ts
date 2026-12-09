@@ -8,9 +8,14 @@ import { Robot } from "./robot";
 import { ConfigStore, object } from "./persistence";
 import { VoiceManager, VoiceError } from "./voice";
 import { sameSecret } from "../lib/local-access";
+import { CaptureRegistry } from "./capture";
+import type { CaptureReport } from "../shared/voice-state";
 
 const store = new ConfigStore(resolve(process.env.ROBOT_DATA_DIR ?? "data"));
 const robot = new Robot(store.load(), (config) => store.save(config));
+const capture = new CaptureRegistry(
+  resolve(process.env.ROBOT_DATA_DIR ?? "data", "capture-state.json"),
+);
 const voice =
   process.env.ROBOT_LOCAL_TOKEN && process.env.ROBOT_VOICE_ENV_FILE
     ? new VoiceManager({
@@ -51,6 +56,8 @@ const server = createServer(async (req, res) => {
     )
       return json(res, 401, { error: "Local pairing required." });
     if (url.pathname.startsWith("/api/voice/")) {
+      if (req.method === "GET" && url.pathname === "/api/voice/capture")
+        return json(res, 200, { ...capture.status(), enabled: !!voice });
       if (!voice) {
         if (req.method === "GET" && url.pathname === "/api/voice/status")
           return json(res, 200, {
@@ -78,6 +85,14 @@ const server = createServer(async (req, res) => {
       }
       if (req.method === "POST") {
         const input = object(await body(req));
+        if (url.pathname === "/api/voice/capture/reset")
+          return json(res, 200, capture.clearStale(input.confirmed));
+        if (url.pathname === "/api/voice/capture")
+          return json(
+            res,
+            200,
+            capture.report(input as unknown as CaptureReport),
+          );
         if (url.pathname === "/api/voice/session") {
           const snapshot = robot.snapshot();
           if (snapshot.devices.mic.muted || !snapshot.devices.hub.connected)
@@ -90,6 +105,10 @@ const server = createServer(async (req, res) => {
           )
             return json(res, 400, {
               error: "An SDP offer and client ID are required.",
+            });
+          if (!capture.isLive(input.clientId))
+            return json(res, 409, {
+              error: "A fresh microphone capture report is required.",
             });
           const cartridge = snapshot.cartridges.find(
             (c) => c.id === snapshot.activeCartridge,

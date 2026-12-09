@@ -140,6 +140,12 @@ try {
   await expectStatus("/api/state", 401);
   await expectStatus("/api/events", 401);
   await expectStatus("/api/voice/status", 401);
+  await expectStatus("/api/voice/capture", 401);
+  await expectStatus("/api/voice/capture", 401, { method: "POST", body: {} });
+  await expectStatus("/api/voice/capture/reset", 401, {
+    method: "POST",
+    body: { confirmed: true },
+  });
   await expectStatus("/api/voice/session", 401, {
     method: "POST",
     body: { sdp: "fixture-offer", clientId: "test" },
@@ -171,10 +177,61 @@ try {
   assert.equal(status.configured, false);
   assert.equal(status.available, false);
   assert.equal(JSON.stringify(status).includes(token), false);
+  await expectStatus("/api/voice/capture/reset", 403, {
+    cookie,
+    method: "POST",
+    body: { confirmed: true },
+    headers: { Origin: "https://attacker.example" },
+  });
+  await expectStatus("/api/voice/capture/reset", 400, {
+    cookie,
+    method: "POST",
+    body: { confirmed: false },
+  });
+  await expectStatus("/api/voice/session", 409, {
+    cookie,
+    method: "POST",
+    body: { sdp: "fixture-offer", clientId: "test" },
+  });
+  // Fixture lifecycle reports only: no browser microphone or provider is used.
+  for (const [sequence, state] of [
+    [1, "requesting"],
+    [2, "live"],
+  ]) {
+    await expectStatus("/api/voice/capture", 200, {
+      cookie,
+      method: "POST",
+      body: {
+        clientId: "test",
+        sequence,
+        state,
+        ready: false,
+        inputLevel: 0,
+        outputLevel: 0,
+      },
+    });
+  }
   await expectStatus("/api/voice/session", 503, {
     cookie,
     method: "POST",
     body: { sdp: "fixture-offer", clientId: "test" },
+  });
+  await expectStatus("/api/voice/capture/reset", 400, {
+    cookie,
+    method: "POST",
+    body: { confirmed: true },
+  });
+  await expectStatus("/api/voice/capture", 200, {
+    cookie,
+    method: "POST",
+    body: {
+      clientId: "test",
+      sequence: 3,
+      state: "off",
+      ready: false,
+      inputLevel: 0,
+      outputLevel: 0,
+    },
   });
   console.log(
     "PASS: unauthenticated state/SSE/voice, external hosts/origins and invalid pairing are blocked.",

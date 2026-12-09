@@ -55,7 +55,10 @@ that private file and creates `gpt-live-1.1` sessions through
 never goes to the browser, a URL, or Git.
 
 Tap the face to start talking to an AI voice and grant the browser microphone
-permission. Tap again to end. Listening, thinking, and speaking animate the eyes.
+permission. Tap again to end. A steady **MIC LIVE** indicator stays visible whenever
+the face owns microphone capture, including while connecting or speaking. Listening
+and speaking eyes respond to measured audio; silence does not invent a thinking state.
+See [voice state and visual checks](VOICE-STATE.md) for what each indicator means.
 No microphone or paid session is opened at startup or between conversations.
 Thirty seconds without measured microphone or speaker activity ends the session;
 transcript gaps alone do not count as silence. Muting, losing the hub connection,

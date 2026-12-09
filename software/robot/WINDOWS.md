@@ -106,7 +106,10 @@ WebRTC for audio and the server keeps authenticated control of session closure.
 No API key enters the page. This feature is enabled by the paired Windows launcher;
 a normal `npm run dev`/`npm start` remains a simulator with voice disabled.
 
-Listening, thinking, and speaking animate the eyes. The conversation closes after
+The face keeps **MIC LIVE** visible during capture, including setup and speech.
+Listening and speaking animate from measured audio; silence alone does not mean
+the model is thinking. See [voice state and checks](VOICE-STATE.md).
+The conversation closes after
 **30 seconds of quiet**, measured from actual microphone input and audible output,
 rather than transcript events. It also closes on mute, page hiding/navigation, or
 lost connection. A **5-minute reservation** limits each conversation; the server

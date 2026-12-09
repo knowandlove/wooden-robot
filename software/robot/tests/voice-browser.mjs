@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { chromium } from "playwright";
+import { mkdir, writeFile } from "node:fs/promises";
+import { join } from "node:path";
 
 // All media, WebRTC, and API traffic is fake. The managed server renders the
 // production page only; no core is started and no provider key file is loaded.
@@ -51,6 +53,10 @@ function installMediaFakes() {
     inputLevel: 0,
     outputLevel: 0,
     micDenied: false,
+    deferMicrophone: false,
+    resolveMicrophone: null,
+    rejectMicrophone: null,
+    captureOrder: [],
     playbackDenied: false,
     playCalls: 0,
     pauseCalls: 0,
@@ -86,6 +92,7 @@ function installMediaFakes() {
       if (this.readyState === "ended") return;
       this.readyState = "ended";
       if (this.side === "input") mock.stoppedInputTracks++;
+      if (this.side === "input") mock.captureOrder.push("track-stopped");
     }
   }
   class Stream {
@@ -128,10 +135,27 @@ function installMediaFakes() {
         mock.mediaCalls++;
         if (mock.micDenied)
           throw new DOMException("Permission denied", "NotAllowedError");
+        if (mock.deferMicrophone)
+          await new Promise((resolve, reject) => {
+            mock.resolveMicrophone = resolve;
+            mock.rejectMicrophone = () =>
+              reject(new DOMException("Permission denied", "NotAllowedError"));
+          });
         return new Stream([new Track("input")]);
       },
     },
   });
+  const originalFetch = window.fetch.bind(window);
+  window.fetch = (resource, options) => {
+    if (
+      resource === "/api/voice/capture" &&
+      typeof options?.body === "string"
+    ) {
+      if (JSON.parse(options.body).state === "off")
+        mock.captureOrder.push("capture-off");
+    }
+    return originalFetch(resource, options);
+  };
   class AudioNode {
     constructor(side, stream) {
       this.side = side;
@@ -419,6 +443,19 @@ async function fixture(options = {}) {
     creates: [],
     stops: [],
     heartbeats: [],
+    captures: [],
+    rejectCapture: false,
+    sharedUnknown: false,
+    resets: [],
+    rejectReset: false,
+    capture: {
+      enabled: true,
+      capture: "off",
+      ready: false,
+      inputLevel: 0,
+      outputLevel: 0,
+      updatedAt: Date.now(),
+    },
     errors: [],
     external: [],
   };
@@ -439,6 +476,18 @@ async function fixture(options = {}) {
     timezone: "America/Los_Angeles",
   };
   await context.addInitScript(installMediaFakes);
+  if (options.measure) {
+    await context.addInitScript(() => {
+      window.voiceTiming = [];
+      const original = window.requestAnimationFrame.bind(window);
+      window.requestAnimationFrame = (callback) =>
+        original((at) => {
+          const start = performance.now();
+          callback(at);
+          window.voiceTiming.push({ at, duration: performance.now() - start });
+        });
+    });
+  }
   await context.route("**/*", async (route) => {
     const request = route.request();
     const url = new URL(request.url());
@@ -456,6 +505,57 @@ async function fixture(options = {}) {
         break;
       case "/api/voice/status":
         value = status;
+        break;
+      case "/api/voice/capture":
+        if (request.method() === "POST") {
+          const report = request.postDataJSON();
+          record.captures.push(report);
+          if (!record.rejectCapture)
+            record.capture = {
+              enabled: true,
+              capture: report.state,
+              ready: report.ready,
+              inputLevel: report.inputLevel,
+              outputLevel: report.outputLevel,
+              updatedAt: Date.now(),
+            };
+        }
+        code = record.rejectCapture ? 503 : 200;
+        value = record.rejectCapture
+          ? { error: "Capture lease unavailable." }
+          : record.sharedUnknown && record.capture.capture !== "live"
+            ? { ...record.capture, capture: "unknown" }
+            : record.capture;
+        break;
+      case "/api/voice/capture/reset":
+        record.resets.push(request.postDataJSON());
+        if (record.rejectReset) {
+          record.capture = {
+            ...record.capture,
+            capture: "live",
+            ready: true,
+            updatedAt: Date.now(),
+          };
+          code = 409;
+          value = {
+            error:
+              "A robot voice page is still reporting microphone activity or permission setup. Close it first.",
+          };
+        } else {
+          record.capture = {
+            enabled: true,
+            capture: "off",
+            ready: false,
+            inputLevel: 0,
+            outputLevel: 0,
+            updatedAt: Date.now(),
+          };
+          value = {
+            ...record.capture,
+            message:
+              "Stale reports cleared using your confirmation. This does not stop microphones.",
+          };
+        }
         break;
       case "/api/voice/session": {
         record.creates.push(request.postDataJSON());
@@ -498,7 +598,7 @@ async function fixture(options = {}) {
   });
   const page = await context.newPage();
   page.on("pageerror", (error) => record.errors.push(error.message));
-  await page.goto(`${base}/face`);
+  await page.goto(`${base}${options.path || "/face"}`);
   const start = page.getByRole("button", {
     name: "Start voice conversation",
     exact: true,
@@ -507,13 +607,24 @@ async function fixture(options = {}) {
     name: "End voice conversation",
     exact: true,
   });
-  await start.waitFor();
+  if (!options.path || options.path === "/face") await start.waitFor();
+  else await page.locator("canvas").waitFor();
   return {
     page,
     record,
     start,
     end,
     releaseCreate,
+    async captured(state) {
+      await page.locator(`[data-capture="${state}"]`).waitFor();
+    },
+    async reported(state) {
+      for (let i = 0; i < 100; i++) {
+        if (record.captures.some((report) => report.state === state)) return;
+        await page.waitForTimeout(20);
+      }
+      assert.fail(`No ${state} capture report received`);
+    },
     async connected() {
       await page.waitForFunction(
         () => document.querySelector("main")?.dataset.voicePhase === "active",
@@ -554,14 +665,80 @@ async function fixture(options = {}) {
   };
 }
 
-try {
-  await startService();
-  browser = await chromium.launch({
-    headless: true,
-    ...(process.env.CHROMIUM_PATH
-      ? { executablePath: process.env.CHROMIUM_PATH }
-      : {}),
-  });
+async function measureFace(directory) {
+  await mkdir(directory, { recursive: true });
+  const f = await fixture({ measure: true });
+  const results = {
+    browser: browser.version(),
+    viewport: { width: 1024, height: 600 },
+    samples: [],
+  };
+  const quantile = (values, proportion) => {
+    const sorted = [...values].sort((a, b) => a - b);
+    return (
+      sorted[
+        Math.min(sorted.length - 1, Math.floor(sorted.length * proportion))
+      ] ?? 0
+    );
+  };
+  async function sample(name, inputLevel = 0, outputLevel = 0) {
+    await f.page.evaluate(
+      ({ inputLevel, outputLevel }) => {
+        Object.assign(window.voiceMock, { inputLevel, outputLevel });
+      },
+      { inputLevel, outputLevel },
+    );
+    await f.page.waitForTimeout(250);
+    await f.page.evaluate(() => {
+      window.voiceTiming = [];
+    });
+    await f.page.waitForTimeout(2500);
+    const frames = await f.page.evaluate(() => window.voiceTiming);
+    const intervals = frames
+      .slice(1)
+      .map((frame, i) => frame.at - frames[i].at)
+      .filter((value) => value > 0);
+    const durations = frames.map((frame) => frame.duration);
+    const screenshot = join(directory, `${name}.png`);
+    await f.page.screenshot({ path: screenshot });
+    results.samples.push({
+      name,
+      state: await f.page.locator("canvas").getAttribute("data-state"),
+      phase: await f.page.locator("main").getAttribute("data-voice-phase"),
+      frames: frames.length,
+      fps:
+        (intervals.length * 1000) /
+        intervals.reduce((sum, value) => sum + value, 0),
+      intervalP50Ms: quantile(intervals, 0.5),
+      intervalP95Ms: quantile(intervals, 0.95),
+      intervalMaxMs: Math.max(0, ...intervals),
+      callbackP50Ms: quantile(durations, 0.5),
+      callbackP95Ms: quantile(durations, 0.95),
+      screenshot,
+    });
+  }
+  try {
+    await sample("idle");
+    await f.start.click();
+    await f.connected();
+    await sample("capture-ready");
+    await sample("input", 0.2);
+    await sample("output", 0, 0.2);
+    await sample("overlap", 0.2, 0.2);
+    await sample("quiet");
+    await f.end.click();
+    await f.cleaned();
+    await writeFile(
+      join(directory, "timings.json"),
+      JSON.stringify(results, null, 2),
+    );
+    console.log(JSON.stringify(results));
+  } finally {
+    await f.close();
+  }
+}
+
+async function testVoice() {
   {
     const f = await fixture();
     try {
@@ -572,6 +749,7 @@ try {
         )
         .waitFor();
       await f.page.waitForTimeout(1200);
+      await f.captured("off");
       assert.equal(
         await f.page.evaluate(() => window.voiceMock.mediaCalls),
         0,
@@ -585,6 +763,11 @@ try {
       await f.start.click();
       await f.connected();
       await f.phase("listening");
+      await f.captured("live");
+      assert.match(
+        await f.page.locator('[data-capture="live"]').innerText(),
+        /MIC LIVE/,
+      );
       assert.equal(f.record.creates.length, 1);
       assert.equal(f.record.creates[0].sdp, "mock-browser-offer");
       assert.ok(f.record.creates[0].clientId);
@@ -599,11 +782,13 @@ try {
       await f.page.evaluate(() => {
         window.voiceMock.inputLevel = 0;
       });
-      await f.phase("thinking");
+      await f.page.waitForTimeout(250);
+      await f.phase("listening");
       await f.page.evaluate(() => {
         window.voiceMock.outputLevel = 0.2;
       });
       await f.phase("speaking");
+      await f.captured("live");
       assert.equal(
         await f.page.evaluate(() => window.voiceMock.playCalls),
         1,
@@ -633,8 +818,43 @@ try {
         !JSON.stringify(f.record.heartbeats).includes("DO_NOT_SEND"),
         "Diagnostics exclude device identifiers and transcripts",
       );
+      await f.page.evaluate(() => {
+        window.voiceMock.inputLevel = 0.2;
+      });
+      await f.page.waitForTimeout(1100);
+      await f.captured("live");
+      await f.phase("speaking");
+      assert.ok(
+        f.record.captures.some(
+          (report) =>
+            report.state === "live" &&
+            report.ready &&
+            report.inputLevel > 0 &&
+            report.outputLevel > 0,
+        ),
+        "Capture reports simultaneous input and output activity",
+      );
+      await f.page.evaluate(() => {
+        window.voiceMock.inputLevel = 0;
+        window.voiceMock.outputLevel = 0;
+      });
+      await f.page.waitForTimeout(300);
+      await f.phase("listening");
+      await f.captured("live");
       await f.end.click();
       await f.cleaned();
+      await f.captured("off");
+      await f.reported("off");
+      assert.ok(
+        f.record.captures.every(
+          (report, index, all) =>
+            typeof report.clientId === "string" &&
+            report.clientId === all[0].clientId &&
+            Number.isSafeInteger(report.sequence) &&
+            (index === 0 || report.sequence > all[index - 1].sequence),
+        ),
+        "Capture reports use a stable client identity and increasing sequence",
+      );
       await f.start.waitFor();
       assert.equal(
         await f.page.evaluate(() => window.voiceMock.stoppedInputTracks),
@@ -668,7 +888,7 @@ try {
         "Stop never reconnects automatically",
       );
       console.log(
-        "PASS idle capture prevention, measured listening/thinking/speaking, heartbeat, tap cleanup, black full-bleed face",
+        "PASS truthful mic badge through listening, speaking, overlap and silence; no invented thinking; capture and heartbeat cleanup",
       );
     } finally {
       await f.close();
@@ -834,12 +1054,26 @@ try {
       for (let i = 0; i < 100 && !f.record.creates.length; i++)
         await f.page.waitForTimeout(20);
       assert.equal(f.record.creates.length, 1, "Creation is in flight");
+      await f.captured("live");
+      assert.equal(
+        await f.page.locator("main").getAttribute("data-voice-phase"),
+        "connecting",
+      );
+      await f.page.waitForTimeout(1100);
+      assert.ok(
+        f.record.captures.some(
+          (report) => report.state === "live" && !report.ready,
+        ),
+        "Live microphone is reported before the provider is ready",
+      );
       await f.end.click();
       await f.page.waitForFunction(
         () => window.voiceMock.stoppedInputTracks === 1,
       );
       f.releaseCreate();
       await f.cleaned();
+      await f.captured("off");
+      await f.reported("off");
       for (let i = 0; i < 100 && !f.record.stops.length; i++)
         await f.page.waitForTimeout(20);
       assert.ok(
@@ -848,12 +1082,281 @@ try {
       );
       assert.equal(f.record.creates.length, 1);
       console.log(
-        "PASS cancellation during creation closes late session without reconnecting",
+        "PASS setup gap shows live mic; cancellation closes late session without reconnecting",
       );
     } finally {
       await f.close();
     }
   }
+  {
+    const f = await fixture();
+    try {
+      await f.page.evaluate(() => {
+        window.voiceMock.deferMicrophone = true;
+      });
+      await f.start.click();
+      await f.page.waitForFunction(
+        () => window.voiceMock.resolveMicrophone !== null,
+      );
+      await f.captured("requesting");
+      await f.reported("requesting");
+      await f.page.waitForTimeout(1200);
+      assert.equal(f.record.creates.length, 0);
+      assert.equal(
+        await f.page.locator('[data-capture="live"]').count(),
+        0,
+        "Pending permission never claims a live microphone",
+      );
+      await f.end.click();
+      await f.page.waitForFunction(
+        () => document.querySelector("main")?.dataset.voicePhase === "closing",
+      );
+      await f.page
+        .locator('[data-capture="requesting"], [data-capture="unknown"]')
+        .waitFor();
+      await f.page.waitForTimeout(250);
+      assert.equal(
+        await f.page.locator('[data-capture="off"]').count(),
+        0,
+        "Cancellation cannot claim OFF while native permission is pending",
+      );
+      assert.equal(
+        f.record.captures.some((report) => report.state === "off"),
+        false,
+        "Pending native capture cannot publish OFF",
+      );
+      assert.equal(
+        await f.start.count(),
+        0,
+        "A second capture cannot start while cancellation awaits native permission",
+      );
+      await f.page.evaluate(() => window.voiceMock.resolveMicrophone());
+      await f.page.waitForFunction(
+        () => window.voiceMock.stoppedInputTracks === 1,
+      );
+      await f.cleaned();
+      await f.captured("off");
+      await f.reported("off");
+      const order = await f.page.evaluate(() => window.voiceMock.captureOrder);
+      assert.ok(
+        order.indexOf("track-stopped") >= 0 &&
+          order.indexOf("capture-off") > order.indexOf("track-stopped"),
+        "Late microphone grant is stopped before OFF is published",
+      );
+      assert.equal(
+        f.record.creates.length,
+        0,
+        "Late microphone permission cannot resurrect a cancelled session",
+      );
+      console.log(
+        "PASS pending cancellation remains visible until late microphone acquisition is stopped",
+      );
+    } finally {
+      await f.close();
+    }
+  }
+  {
+    const f = await fixture();
+    try {
+      f.record.sharedUnknown = true;
+      await f.page.evaluate(() => {
+        window.voiceMock.deferMicrophone = true;
+      });
+      await f.start.click();
+      await f.page.waitForFunction(
+        () => window.voiceMock.rejectMicrophone !== null,
+      );
+      await f.captured("unknown");
+      assert.equal(
+        await f.page.locator('[data-capture="requesting"]').count(),
+        0,
+        "Shared uncertainty outranks a local pending request",
+      );
+      await f.end.click();
+      await f.page.waitForFunction(
+        () => document.querySelector("main")?.dataset.voicePhase === "closing",
+      );
+      await f.captured("unknown");
+      assert.equal(
+        f.record.captures.some((report) => report.state === "off"),
+        false,
+      );
+      await f.page.evaluate(() => window.voiceMock.rejectMicrophone());
+      await f.cleaned();
+      await f.reported("off");
+      await f.start.waitFor();
+      await f.captured("unknown");
+      assert.equal(f.record.creates.length, 0);
+      assert.equal(
+        await f.page.evaluate(() => window.voiceMock.stoppedInputTracks),
+        0,
+        "A denied permission never produced a track",
+      );
+      console.log(
+        "PASS late permission refusal completes cancellation without hiding another unknown capture",
+      );
+    } finally {
+      await f.close();
+    }
+  }
+  {
+    const f = await fixture();
+    try {
+      await f.start.click();
+      await f.connected();
+      await f.captured("live");
+      f.record.rejectCapture = true;
+      await f.cleaned();
+      await f.start.waitFor();
+      assert.ok(f.record.stops.some((stop) => stop.id === "mock-session-1"));
+      assert.equal(
+        await f.page.locator('[data-capture="live"]').count(),
+        0,
+        "Failed capture lease cannot leave a live-mic claim",
+      );
+      await f.page.waitForTimeout(1200);
+      assert.equal(f.record.creates.length, 1);
+      console.log(
+        "PASS capture lease failure stops local microphone and provider session",
+      );
+    } finally {
+      await f.close();
+    }
+  }
+  {
+    const f = await fixture({ path: "/" });
+    try {
+      const monitor = f.page.locator("[data-voice-monitor]");
+      await monitor.waitFor();
+      f.record.capture = {
+        enabled: true,
+        capture: "live",
+        ready: false,
+        inputLevel: 0,
+        outputLevel: 0,
+        updatedAt: Date.now(),
+      };
+      await monitor.locator('[data-capture="live"]').waitFor();
+      await f.page.getByText("voice: connecting", { exact: true }).waitFor();
+      assert.equal(
+        await f.page.evaluate(() => window.voiceMock.mediaCalls),
+        0,
+        "Dashboard observes capture without opening its own microphone",
+      );
+      f.record.capture = {
+        ...f.record.capture,
+        ready: true,
+        outputLevel: 0.5,
+      };
+      await f.page.getByText("voice: speaking", { exact: true }).waitFor();
+      assert.equal(
+        await f.page.locator("canvas").first().getAttribute("data-state"),
+        "speaking",
+      );
+      f.record.capture = {
+        ...f.record.capture,
+        capture: "unknown",
+        updatedAt: Date.now() - 10000,
+      };
+      await monitor.locator('[data-capture="unknown"]').waitFor();
+      assert.equal(
+        await monitor.locator('[data-capture="off"]').count(),
+        0,
+        "Stale capture evidence never displays microphone off",
+      );
+      f.record.capture = {
+        ...f.record.capture,
+        capture: "live",
+        updatedAt: Date.now(),
+      };
+      await monitor.locator('[data-capture="live"]').waitFor();
+      f.record.rejectCapture = true;
+      await monitor.locator('[data-capture="unknown"]').waitFor();
+      assert.equal(f.record.creates.length, 0);
+      console.log(
+        "PASS dashboard reports actual capture, stale unknown and failed-monitor unknown without capture",
+      );
+    } finally {
+      await f.close();
+    }
+  }
+  {
+    const f = await fixture({ path: "/" });
+    try {
+      const monitor = f.page.locator("[data-voice-monitor]");
+      f.record.capture = {
+        ...f.record.capture,
+        capture: "unknown",
+        updatedAt: Date.now() - 10000,
+      };
+      await monitor.locator('[data-capture="unknown"]').waitFor();
+      const confirm = f.page.getByRole("checkbox", {
+        name: "All robot voice pages are closed",
+        exact: true,
+      });
+      const reset = f.page.getByRole("button", {
+        name: "Reset stale reports",
+        exact: true,
+      });
+      assert.equal(
+        await reset.isDisabled(),
+        true,
+        "Reset requires an explicit closed-pages confirmation",
+      );
+      await confirm.check();
+      await reset.click();
+      await monitor.locator('[data-capture="off"]').waitFor();
+      assert.deepEqual(f.record.resets, [{ confirmed: true }]);
+      await monitor
+        .getByText(
+          "Stale reports cleared using your confirmation. This does not stop microphones.",
+          { exact: true },
+        )
+        .waitFor();
+      f.record.capture = {
+        ...f.record.capture,
+        capture: "unknown",
+        updatedAt: Date.now() - 10000,
+      };
+      await monitor.locator('[data-capture="unknown"]').waitFor();
+      await confirm.check();
+      // A fresh capture can appear after this dashboard snapshot but before reset.
+      f.record.rejectReset = true;
+      await reset.click();
+      await f.page
+        .getByRole("alert")
+        .filter({
+          hasText:
+            "A robot voice page is still reporting microphone activity or permission setup. Close it first.",
+        })
+        .waitFor();
+      await monitor.locator('[data-capture="live"]').waitFor();
+      assert.equal(f.record.capture.capture, "live");
+      assert.deepEqual(f.record.resets, [
+        { confirmed: true },
+        { confirmed: true },
+      ]);
+      assert.equal(await f.page.evaluate(() => window.voiceMock.mediaCalls), 0);
+      console.log(
+        "PASS stale-reset confirmation, success notice, and fresh-capture refusal",
+      );
+    } finally {
+      await f.close();
+    }
+  }
+}
+
+try {
+  await startService();
+  browser = await chromium.launch({
+    headless: true,
+    ...(process.env.CHROMIUM_PATH
+      ? { executablePath: process.env.CHROMIUM_PATH }
+      : {}),
+  });
+  if (process.env.VOICE_MEASURE_DIR)
+    await measureFace(process.env.VOICE_MEASURE_DIR);
+  else await testVoice();
 } finally {
   await browser?.close();
   await stopService();

@@ -36,3 +36,16 @@
   clip-path: inset(50%);
   white-space: nowrap;
 }
+.face-microphone {
+  position: absolute;
+  top: 24px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 2;
+  pointer-events: none;
+  white-space: nowrap;
+}
+.face-microphone .microphone-status {
+  font-size: 24px;
+  padding: 12px 22px;
+}
