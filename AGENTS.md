@@ -22,23 +22,31 @@ Never edit a file outside `software/`, except to append to `REQUESTS.md` and
 pull request yourself, even if you have permission to.** Claude reads each one
 before Jason merges it.
 
-## Working on the Pi
+## Working on the Yoga
 
-A local session on Jason's Mac reaches the Pi 5 over SSH as
-`scoutbot@robot.local` with the key at `~/.ssh/robot_pi`.
+The robot's only computer is a Lenovo Yoga Mini running Windows 11. It sits
+under the robot on Jason's home network. There is no Raspberry Pi in this robot.
 
-- Never ask for a password, in chat or anywhere else. When a step needs `sudo`,
-  stop and give Jason the exact command to run himself.
-- Keep command approvals on. Ask before anything destructive on the Pi or the Mac.
-- Never touch anything on the Mac outside this repo's folder.
+- **No remote access to it from outside the home network.** A local session on
+  Jason's own machine is the only way in.
+- Never ask for a password or a key, in chat or anywhere else. Secrets live in
+  files on the Yoga that Jason fills in himself; none go in this public repo.
+- When a step needs administrator rights, stop and give Jason the exact step.
+  He runs it or clicks the Windows prompt himself.
+- Smart App Control stays on. Do not install drivers or unsigned vendor tools.
+- Keep command approvals on. Ask before anything destructive.
+- Never touch anything outside this repo's folder.
+- The robot app listens on 127.0.0.1 only until a login or pairing step exists.
+  Pairing comes before real camera or microphone use.
 
 ## Never do these
 
 - Change hardware — pins, parts, power, physical layout. Raise a request instead.
 - Assume parts exist that are not in `CONTRACT.md` §3.
 - Design for continuous head rotation. It pans ±90°. There is no slip ring.
-- Plan anything that needs the head opened often. It is 18 glued rings on
-  threaded rod. Everything must update over the network.
+- Rely on which USB port a device is in. A hub is part of the build and ports
+  move: find each device by what it is.
+- Power the neck motor from anything but its own 5 V supply, or suggest it.
 - Let the face stutter to buy a feature.
 
 ## Hardware requests
@@ -72,8 +80,7 @@ and has a design background.
 
 ## Start here
 
-Section 8 question 1 of the contract: **can a Pi Zero 2 W drive the 1024×600
-face smoothly, and with what renderer?** That is the highest risk in the
-project. Measure it; do not guess. The Pi 5 drives the screen today, and a
-Zero 2 WH is in hand that can drive it once the flat HDMI ribbon arrives. The
-Pi 5 stand-in run is an early signal; the run on the real Zero decides.
+Read `CONTRACT.md` §3 and §5 for what is on Jason's desk today, then the newest
+note from Claude that Jason gives you. The current hardware step is the neck
+motor: a bench test first, then the real driver behind the existing
+`ServoDriver` interface. Do not start a step until Jason says go.
