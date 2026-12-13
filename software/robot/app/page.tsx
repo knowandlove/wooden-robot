@@ -26,6 +26,32 @@ const emptyCartridge = {
   instructions: "",
   focusMinutes: 25,
 };
+const starters = [
+  {
+    name: "Table Talk",
+    mode: "companion",
+    instructions:
+      "If asked, offer one playful dinner question. Let people take turns and leave space for answers.",
+  },
+  {
+    name: "Studio",
+    mode: "focus",
+    instructions:
+      "Help protect a quiet work block. Keep interruptions and suggestions minimal. Only the screen controls the timer.",
+  },
+  {
+    name: "Side B",
+    mode: "music",
+    instructions:
+      "Offer a music conversation if asked. The Play loop button on the face plays Window Seat locally. Do not claim to control playback.",
+  },
+] as const;
+type Draft = typeof emptyCartridge & {
+  id?: string;
+  originalTag?: string;
+  observedTag?: string;
+  physical: boolean;
+};
 
 export default function Home() {
   const { robot, connected, error, request, clearError } = useRobot();
@@ -37,9 +63,7 @@ export default function Home() {
   };
   const [tab, setTab] = useState("home");
   const [utterance, setUtterance] = useState("");
-  const [editor, setEditor] = useState<
-    (typeof emptyCartridge & { id?: string }) | null
-  >(null);
+  const [editor, setEditor] = useState<Draft | null>(null);
   const [saving, setSaving] = useState(false);
   const [now, setNow] = useState(Date.now());
   const [pan, setPan] = useState(0);
@@ -65,8 +89,47 @@ export default function Home() {
   useEffect(() => {
     if (robot) setName(robot.settings.name);
   }, [robot?.settings.name]);
-  const command = (body: Command) => request("/api/command", body);
+  const command = (body: Command) =>
+    request(
+      "/api/command",
+      body.type === "focus" || body.type === "music"
+        ? { ...body, cartridgeContext: robot?.cartridgeContext }
+        : body,
+    );
   const active = robot?.cartridges.find((c) => c.id === robot.activeCartridge);
+  const reader = robot?.devices.nfc;
+  const physical = !!reader?.status && reader.status !== "simulated";
+  const status = connected ? reader?.status : "offline";
+  const unassigned =
+    status === "online" &&
+    reader?.linkable !== false &&
+    reader?.tag &&
+    !robot?.cartridges.some((card) => card.tag === reader.tag)
+      ? reader.tag
+      : null;
+  const slot =
+    physical && status !== "online"
+      ? status === "connecting"
+        ? "Connecting to reader…"
+        : "Reader offline"
+      : physical && reader?.tag && reader.linkable === false
+        ? "Checking cartridge…"
+        : unassigned
+          ? "New tag detected"
+          : active
+            ? `${active.name} inserted`
+            : "No cartridge inserted";
+  const editorWarning =
+    editor &&
+    robot &&
+    (editor.physical !== physical ||
+      (editor.id &&
+        robot.cartridges.find((c) => c.id === editor.id)?.tag !==
+          editor.originalTag))
+      ? "The saved link changed. Close the editor and try again."
+      : editor?.observedTag && unassigned !== editor.observedTag
+        ? "Put the original unlinked cartridge back to save, or close the editor."
+        : null;
   const remaining = robot?.focusEndsAt
     ? Math.max(0, Math.ceil((robot.focusEndsAt - now) / 1000))
     : 0;
@@ -81,16 +144,34 @@ export default function Home() {
       : null;
   async function saveCartridge(e: React.FormEvent) {
     e.preventDefault();
-    if (!editor || saving) return;
+    if (!editor || saving || editorWarning || !interact) return;
+    const { originalTag, physical: fromReader, ...payload } = editor;
+    const data =
+      fromReader && payload.id ? { ...payload, originalTag } : payload;
     setSaving(true);
-    if (await request("/api/cartridges", editor)) {
+    if (await request("/api/cartridges", data)) {
       setEditor(null);
-      setNotice("Cartridge saved. Ready to insert.");
+      setNotice(
+        fromReader
+          ? payload.observedTag
+            ? "Cartridge linked."
+            : "Cartridge saved."
+          : "Cartridge saved. Ready to insert.",
+      );
     }
     setSaving(false);
   }
-  const editCartridge = (c: Cartridge) => {
-    setEditor({ ...c });
+  const editCartridge = (c?: Cartridge, link = false) => {
+    if (editor || !interact || (link && !unassigned)) return;
+    setNotice("");
+    setEditor({
+      ...(c ?? emptyCartridge),
+      physical,
+      originalTag: c?.tag,
+      ...(link && unassigned
+        ? { tag: unassigned, observedTag: unassigned }
+        : {}),
+    });
     setTab("cartridges");
   };
   async function resetStaleCapture() {
@@ -146,11 +227,19 @@ export default function Home() {
             ))}
           </nav>
           <div className="sidebar-note">
-            <span className="sim-label">SIMULATOR</span>
+            <span className="sim-label">
+              {physical ? "NFC READER" : "SIMULATOR"}
+            </span>
             <p>
-              All the personality.
-              <br />
-              No hardware required.
+              {physical ? (
+                slot
+              ) : (
+                <>
+                  All the personality.
+                  <br />
+                  No hardware required.
+                </>
+              )}
             </p>
             <small>Local core · {robot?.provider || "connecting"}</small>
           </div>
@@ -170,7 +259,9 @@ export default function Home() {
                       : "Make it yours."}
               </h1>
             </div>
-            <span className="sim-label">SIMULATOR</span>
+            <span className="sim-label">
+              {physical ? `NFC · ${status?.toUpperCase()}` : "SIMULATOR"}
+            </span>
           </div>
           {!connected && (
             <div className="banner" role="status">
@@ -256,11 +347,7 @@ export default function Home() {
                         <div className="head-base" />
                       </div>
                       <div className="stage-bottom">
-                        <span>
-                          {active
-                            ? `${active.name} inserted`
-                            : "No cartridge inserted"}
-                        </span>
+                        <span role="status">{slot}</span>
                         <a href="/face" target="_blank" rel="noreferrer">
                           Open face ↗
                         </a>
@@ -426,13 +513,19 @@ export default function Home() {
                         <span className="eyebrow">
                           SMALL OBJECTS, NEW POSSIBILITIES
                         </span>
-                        <h2>Pick a little personality.</h2>
+                        <h2>
+                          {physical
+                            ? "One Scout, different activities."
+                            : "Pick a little personality."}
+                        </h2>
                       </div>
                       <button
                         className="text-button"
                         onClick={() => setTab("cartridges")}
                       >
-                        Manage cartridges ↗
+                        {unassigned
+                          ? "Set up this tag ↗"
+                          : "Manage cartridges ↗"}
                       </button>
                     </div>
                     <div className="cartridge-grid">
@@ -440,9 +533,17 @@ export default function Home() {
                         <CartridgeCard
                           key={c.id}
                           c={c}
-                          active={robot.activeCartridge === c.id}
-                          disabled={!interact}
-                          onInsert={() => command({ type: "insert", id: c.id })}
+                          active={
+                            robot.activeCartridge === c.id &&
+                            (!physical || status === "online")
+                          }
+                          physical={physical}
+                          disabled={!interact || (physical && !!editor)}
+                          onSelect={() =>
+                            physical
+                              ? editCartridge(c)
+                              : command({ type: "insert", id: c.id })
+                          }
                         />
                       ))}
                     </div>
@@ -481,7 +582,8 @@ export default function Home() {
                             : "Set the mood."}
                         </h2>
                         <p>
-                          No audio service connected; playback is simulated.
+                          This control simulates playback. Tap Play loop on the
+                          face to hear Window Seat.
                         </p>
                       </div>
                       <button
@@ -525,41 +627,67 @@ export default function Home() {
               )}
               {tab === "cartridges" && (
                 <>
-                  <p className="intro">
-                    Slide in a different way of being. Here, a click stands in
-                    for the NFC reader.
-                  </p>
+                  {physical ? (
+                    <div className="banner" role="status">
+                      <strong>{slot}</strong>
+                      {" · "}
+                      {status !== "online"
+                        ? "Waiting for the reader."
+                        : unassigned
+                          ? "Keep it in the slot. Create a cartridge or link it to one below."
+                          : active
+                            ? "Lift it out to return to companion mode."
+                            : "Insert a cartridge to use it or set it up."}
+                    </div>
+                  ) : (
+                    <p className="intro">
+                      Slide in a different way of being. Here, a click stands in
+                      for the NFC reader.
+                    </p>
+                  )}
                   <div className="section-heading">
                     <h2>
                       Your collection{" "}
                       <span className="count">{robot.cartridges.length}</span>
                     </h2>
-                    <button
-                      className="primary"
-                      onClick={() => setEditor({ ...emptyCartridge })}
-                    >
-                      + New cartridge
-                    </button>
+                    {(!physical || unassigned) && (
+                      <button
+                        className="primary"
+                        disabled={!interact || !!editor}
+                        onClick={() => editCartridge(undefined, physical)}
+                      >
+                        + New cartridge
+                      </button>
+                    )}
                   </div>
                   <div className="cartridge-grid">
                     {robot.cartridges.map((c) => (
                       <div key={c.id}>
                         <CartridgeCard
                           c={c}
-                          active={robot.activeCartridge === c.id}
-                          disabled={!interact}
-                          onInsert={() => command({ type: "insert", id: c.id })}
+                          active={
+                            robot.activeCartridge === c.id &&
+                            (!physical || status === "online")
+                          }
+                          physical={physical}
+                          disabled={!interact || (physical && !!editor)}
+                          onSelect={() =>
+                            physical
+                              ? editCartridge(c)
+                              : command({ type: "insert", id: c.id })
+                          }
                         />
                         <div className="card-actions">
                           <button
                             className="text-button"
-                            onClick={() => editCartridge(c)}
+                            disabled={!interact || !!editor}
+                            onClick={() => editCartridge(c, !!unassigned)}
                           >
-                            Edit
+                            {unassigned ? "Link this tag" : "Edit"}
                           </button>
                           <button
                             className="text-button"
-                            disabled={!interact}
+                            disabled={!interact || !!editor}
                             onClick={async () => {
                               if (window.confirm(`Delete “${c.name}”?`))
                                 await request(
@@ -575,7 +703,7 @@ export default function Home() {
                       </div>
                     ))}
                   </div>
-                  {active && (
+                  {active && !physical && (
                     <button
                       className="secondary eject"
                       disabled={!interact}
@@ -588,21 +716,55 @@ export default function Home() {
                     <section className="card editor">
                       <div className="section-heading">
                         <h2>
-                          {editor.id ? "Edit cartridge" : "A new beginning."}
+                          {editor.observedTag
+                            ? editor.id
+                              ? "Replace the link?"
+                              : "Name this cartridge"
+                            : editor.id
+                              ? "Edit cartridge"
+                              : "A new beginning."}
                         </h2>
                         <button
                           className="icon-button"
                           aria-label="Close cartridge editor"
+                          disabled={saving}
                           onClick={() => setEditor(null)}
                         >
                           ×
                         </button>
                       </div>
                       <form onSubmit={saveCartridge}>
+                        {!editor.id && !editor.name && !editor.instructions && (
+                          <div
+                            className="cartridge-starters"
+                            role="group"
+                            aria-label="Optional starters"
+                          >
+                            {starters.map((preset) => (
+                              <button
+                                type="button"
+                                key={preset.mode}
+                                disabled={saving || !!editorWarning}
+                                onClick={() =>
+                                  setEditor({ ...editor, ...preset })
+                                }
+                              >
+                                {preset.name}
+                              </button>
+                            ))}
+                          </div>
+                        )}
+                        {editor.observedTag && editor.id && (
+                          <p className="helper">
+                            Saving links this tag to “{editor.name}”. The
+                            previous tag will stop working.
+                          </p>
+                        )}
                         <div className="form-grid">
                           <label>
                             Name
                             <input
+                              autoFocus
                               required
                               maxLength={60}
                               value={editor.name}
@@ -617,6 +779,7 @@ export default function Home() {
                             <input
                               required
                               maxLength={100}
+                              readOnly={physical || editor.physical}
                               value={editor.tag}
                               onChange={(e) =>
                                 setEditor({ ...editor, tag: e.target.value })
@@ -637,7 +800,7 @@ export default function Home() {
                             >
                               <option value="companion">Companion</option>
                               <option value="focus">Focus timer</option>
-                              <option value="music">Music demo</option>
+                              <option value="music">Music loop</option>
                             </select>
                           </label>
                           <label>
@@ -657,7 +820,7 @@ export default function Home() {
                           </label>
                         </div>
                         <label>
-                          Personality & instructions
+                          Activity instructions
                           <textarea
                             rows={3}
                             maxLength={2000}
@@ -672,15 +835,28 @@ export default function Home() {
                           />
                         </label>
                         <p className="helper">
-                          Saved locally to the core. The simulator acknowledges
-                          these instructions; real AI interpretation arrives
-                          with the provider integration.
+                          Saved on your robot. The next voice session uses these
+                          instructions.
                         </p>
+                        {editorWarning && (
+                          <div className="banner error" role="alert">
+                            {editorWarning}
+                          </div>
+                        )}
+                        {error && (
+                          <p className="helper" role="alert">
+                            {error}
+                          </p>
+                        )}
                         <button
                           className="primary"
-                          disabled={!interact || saving}
+                          disabled={!interact || saving || !!editorWarning}
                         >
-                          {saving ? "Saving…" : "Save cartridge"}
+                          {saving
+                            ? "Saving…"
+                            : editor.observedTag && editor.id
+                              ? "Replace link"
+                              : "Save cartridge"}
                         </button>
                       </form>
                     </section>
@@ -833,7 +1009,9 @@ export default function Home() {
                   <section className="card">
                     <div className="section-heading">
                       <h3>Device bench</h3>
-                      <span className="sim-label">ALL SIMULATED</span>
+                      <span className="sim-label">
+                        {physical ? "SIMULATED EXCEPT NFC" : "ALL SIMULATED"}
+                      </span>
                     </div>
                     <div className="device-status-grid">
                       {[
@@ -842,31 +1020,39 @@ export default function Home() {
                         ["USB hub", robot.devices.hub.connected],
                         ["Microphone", robot.devices.mic.connected],
                         ["Servo bus", robot.devices.servos.connected],
-                        ["NFC reader", true],
+                        ["NFC reader", !physical || status === "online"],
                         ["RGBW LEDs", true],
                         ["Speaker", robot.devices.hub.connected],
                       ].map(([label, ok]) => (
                         <div className="device-status" key={String(label)}>
                           <span className={`dot ${ok ? "online" : ""}`} />
                           {label}
-                          <small>{ok ? "connected" : "offline"}</small>
+                          <small>
+                            {physical && label === "NFC reader"
+                              ? status
+                              : ok
+                                ? "connected"
+                                : "offline"}
+                          </small>
                         </div>
                       ))}
                     </div>
-                    <button
-                      className="text-button"
-                      disabled={!interact}
-                      onClick={() =>
-                        command({
-                          type: "hub",
-                          connected: !robot.devices.hub.connected,
-                        })
-                      }
-                    >
-                      {robot.devices.hub.connected
-                        ? "Simulate USB hub disconnect"
-                        : "Reconnect USB hub"}
-                    </button>
+                    {!physical && (
+                      <button
+                        className="text-button"
+                        disabled={!interact}
+                        onClick={() =>
+                          command({
+                            type: "hub",
+                            connected: !robot.devices.hub.connected,
+                          })
+                        }
+                      >
+                        {robot.devices.hub.connected
+                          ? "Simulate USB hub disconnect"
+                          : "Reconnect USB hub"}
+                      </button>
+                    )}
                   </section>
                 </>
               )}
@@ -972,10 +1158,7 @@ export default function Home() {
                       <br />
                       Room for more.
                     </h2>
-                    <p>
-                      This slice runs entirely in simulation, with local
-                      settings and cartridge storage.
-                    </p>
+                    <p>Settings and cartridges are saved on the robot.</p>
                     <dl>
                       <dt>AI direction</dt>
                       <dd>OpenAI · adapter planned</dd>
@@ -1001,7 +1184,8 @@ export default function Home() {
             </>
           )}
           <footer>
-            Made of wood. Full of possibility.<span>Simulator · v0.1</span>
+            Made of wood. Full of possibility.
+            <span>{physical ? "NFC reader" : "Simulator"} · v0.1</span>
           </footer>
         </main>
       </div>
@@ -1013,34 +1197,36 @@ function CartridgeCard({
   c,
   active,
   disabled,
-  onInsert,
+  physical,
+  onSelect,
 }: {
   c: Cartridge;
   active: boolean;
   disabled: boolean;
-  onInsert: () => void;
+  physical: boolean;
+  onSelect: () => void;
 }) {
   return (
     <button
       className={`cartridge-card ${c.mode} ${active ? "inserted" : ""}`}
-      onClick={onInsert}
+      onClick={onSelect}
       disabled={disabled}
-      aria-label={`Insert ${c.name} cartridge`}
-      aria-pressed={active}
+      aria-label={`${physical ? "Edit" : "Insert"} ${c.name} cartridge`}
+      aria-pressed={physical ? undefined : active}
     >
       <div className="cartridge-top">
         <span className="cartridge-icon">{modeIcons[c.mode]}</span>
         <span className="cartridge-state">
-          {active ? "INSERTED" : "INSERT ↗"}
+          {active ? "INSERTED" : physical ? "EDIT ↗" : "INSERT ↗"}
         </span>
       </div>
       <h3>{c.name}</h3>
       <p>
         {c.mode === "companion"
-          ? "Good company. A curious mind."
+          ? "Tap Question on the face for a conversation starter."
           : c.mode === "focus"
             ? `${c.focusMinutes} minutes to find your flow.`
-            : "A soundtrack, in imagination."}
+            : "Play an original loop on the face."}
       </p>
       <span className="cartridge-notch" />
     </button>

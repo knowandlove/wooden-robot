@@ -1,4 +1,5 @@
 import { EventEmitter } from "node:events";
+import { isDeepStrictEqual } from "node:util";
 import {
   PAN_LIMIT,
   SIM_TILT_LIMIT,
@@ -16,6 +17,8 @@ import { createFakeProviders } from "./providers";
 import {
   boolean,
   cartridge,
+  configuration,
+  nfcTag,
   number,
   object,
   settings,
@@ -47,17 +50,15 @@ export class Robot extends EventEmitter {
     hardware: Hardware = createSimulatedHardware(),
   ) {
     super();
+    this.config = configuration(config);
     this.hardware = hardware;
     this.unsubscribeHardware = hardware.onInput((event) =>
       this.handleHardwareInput(event),
     );
-    this.config = structuredClone(config);
     this.hardware.setBrightness(config.settings.ledBrightness);
     this.hardware.setVolume(config.settings.volume);
     this.hardware.setScreenRotation(config.settings.screenRotation);
-    this.log(
-      "Simulator online. No hardware, microphone, or camera is connected.",
-    );
+    this.log("Robot core ready.");
     this.update();
   }
   private current(): Cartridge | null {
@@ -112,9 +113,37 @@ export class Robot extends EventEmitter {
     this.focusEndsAt = null;
     this.musicPlaying = false;
   }
+  setNfcStatus(
+    status: "connecting" | "online" | "offline",
+    linkable = false,
+  ): void {
+    const slot = this.hardware.devices.nfc;
+    if (slot.status === status && slot.linkable === linkable) return;
+    slot.status = status;
+    slot.linkable = linkable;
+    this.update();
+  }
+  private switchCartridge(id: string | null): void {
+    this.cancel();
+    this.stopModes();
+    this.transcript = "";
+    this.reply = "";
+    this.error = null;
+    this.active = id;
+  }
+  private commitCartridges(next: Configuration): void {
+    // Editing an assignment cannot change which sticker is physically present.
+    const previous = this.current();
+    this.save(next);
+    this.config = next;
+    const observed = this.hardware.devices.nfc.tag;
+    const selected = next.cartridges.find((c) => c.tag === observed) ?? null;
+    if (!isDeepStrictEqual(previous, selected))
+      this.switchCartridge(selected?.id ?? null);
+  }
   command(raw: unknown): Snapshot {
     const c = object(raw);
-    this.error = null;
+    if (c.type !== "insert" && c.type !== "eject") this.error = null;
     switch (c.type as Command["type"]) {
       case "utterance": {
         const input = text(c.text, "Message", 2000);
@@ -251,15 +280,11 @@ export class Robot extends EventEmitter {
   handleHardwareInput(event: HardwareEvent): void {
     switch (event.type) {
       case "tag": {
-        const tag = event.tag === null ? null : text(event.tag, "NFC tag", 100);
-        const selected =
-          tag === null
-            ? null
-            : this.config.cartridges.find((c) => c.tag === tag);
-        this.cancel();
-        this.stopModes();
+        const tag = event.tag === null ? null : nfcTag(event.tag);
+        if (tag === this.hardware.devices.nfc.tag) return;
+        const selected = this.config.cartridges.find((c) => c.tag === tag);
         this.hardware.setTag(tag);
-        this.active = selected?.id ?? null;
+        this.switchCartridge(selected?.id ?? null);
         this.log(
           tag === null
             ? "Cartridge removed."
@@ -356,13 +381,7 @@ export class Robot extends EventEmitter {
     next.cartridges = existing
       ? next.cartridges.map((c) => (c.id === value.id ? value : c))
       : [...next.cartridges, value];
-    this.save(next);
-    this.config = next;
-    if (this.active === value.id) {
-      this.cancel();
-      this.stopModes();
-      this.hardware.setTag(value.tag);
-    }
+    this.commitCartridges(next);
     this.log(`${existing ? "Updated" : "Added"} cartridge ${value.name}.`);
     this.update();
     return this.snapshot();
@@ -372,14 +391,7 @@ export class Robot extends EventEmitter {
       throw new Error("Cartridge not found.");
     const next = structuredClone(this.config);
     next.cartridges = next.cartridges.filter((c) => c.id !== id);
-    this.save(next);
-    this.config = next;
-    if (this.active === id) {
-      this.cancel();
-      this.stopModes();
-      this.active = null;
-      this.hardware.setTag(null);
-    }
+    this.commitCartridges(next);
     this.log("Cartridge deleted.");
     this.update();
     return this.snapshot();

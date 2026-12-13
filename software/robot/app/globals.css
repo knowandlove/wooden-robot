@@ -799,6 +799,36 @@ footer span {
 .editor {
   margin-top: 30px;
 }
+.cartridge-starters {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.cartridge-starters button {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 42px;
+  padding: 6px 12px;
+  border: 1px solid #dedfd0;
+  background: #faf9f3;
+  border-radius: 12px;
+  color: #374331;
+  font-size: 13px;
+}
+.cartridge-starters button::before {
+  content: "";
+  width: 12px;
+  height: 16px;
+  border-radius: 3px;
+  background: linear-gradient(#c55532 50%, #e5c58b 50%);
+}
+.cartridge-starters button:nth-child(2)::before {
+  background: linear-gradient(#245a51 50%, #e5c58b 50%);
+}
+.cartridge-starters button:nth-child(3)::before {
+  background: linear-gradient(#e3a338 50%, #e5c58b 50%);
+}
 .form-grid {
   display: grid;
   grid-template-columns: 1fr 1fr;

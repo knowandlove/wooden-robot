@@ -193,3 +193,10 @@ Jason decided this in chat with Claude. Software should read this before plannin
 - **Locked:** before building, agents research current best practice for the thing being built and say whether it
   beats what they already planned.
 - **Candidate, not confirmed by Jason:** the Yoga-managed reasoning worker (versus OpenAI-managed delegation).
+
+### December 12, 2026 · Cartridge software candidates
+
+- Let the owner link a seated sticker to a preset in the existing editor. Two matching reads select a card. Three empty reads end it. Ambiguity disables linking immediately. A lost connection clears the active mode.
+- Offer Table Talk, Studio and Side B as optional starters. Insertion changes the available activity and never opens a microphone, plays audio automatically or turns the neck.
+- Test the Windows reader with an explicitly identified USB adapter in the finished slot before enabling it at startup. Retain the simulator as the default.
+- Keep one voice personality across activities. A change requires a new tap. The longer-term attention sequence begins with a quiet glance. More proactive behavior is a later experiment.
