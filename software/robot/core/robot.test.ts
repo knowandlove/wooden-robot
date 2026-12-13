@@ -238,3 +238,191 @@ test("screen defaults upright, migrates old config and persists configurable rot
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("reader polls never restart focus, stop music, or interrupt conversation", () => {
+  const r = make();
+  const scan = (tag: string | null) =>
+    r.handleHardwareInput({ type: "tag", tag });
+  try {
+    for (const tag of [
+      null,
+      "unknown",
+      "demo-companion",
+      "demo-focus",
+      "demo-music",
+    ]) {
+      scan(tag);
+      if (tag === "demo-focus") r.command({ type: "focus", running: true });
+      else if (tag === "demo-music")
+        r.command({ type: "music", playing: true });
+      else r.command({ type: "utterance", text: "Continue this thought" });
+      const before = r.snapshot();
+      scan(tag);
+      scan(tag);
+      assert.deepEqual(r.snapshot(), before);
+    }
+    const music = r.snapshot();
+    assert.deepEqual(r.command({ type: "insert", id: "music" }), music);
+  } finally {
+    r.close();
+  }
+});
+
+test("swaps, unrecognized tags and ejection clear the previous interaction", async () => {
+  const r = make();
+  try {
+    r.command({ type: "insert", id: "focus" });
+    r.command({ type: "focus", running: true });
+    const ended = new Promise<void>((resolve) => {
+      r.on("snapshot", (s) => {
+        if (s.state === "idle" && s.reply) resolve();
+      });
+    });
+    r.command({ type: "utterance", text: "Focus only" });
+    await ended;
+    assert.ok(r.snapshot().reply);
+    const music = r.command({ type: "insert", id: "music" });
+    assert.equal(music.transcript, "");
+    assert.equal(music.reply, "");
+    assert.equal(music.focusEndsAt, null);
+    r.command({ type: "music", playing: true });
+    r.handleHardwareInput({ type: "tag", tag: "unassigned" });
+    const unknown = r.snapshot();
+    assert.equal(unknown.activeCartridge, null);
+    assert.equal(unknown.devices.nfc.tag, "unassigned");
+    assert.equal(unknown.musicPlaying, false);
+    assert.equal(unknown.devices.speaker.playing, false);
+    assert.equal(unknown.devices.screen.mood, "companion");
+    r.command({ type: "utterance", text: "In flight" });
+    const empty = r.command({ type: "eject" });
+    assert.equal(empty.transcript, "");
+    assert.equal(empty.state, "idle");
+    assert.equal(empty.devices.mic.capturing, false);
+    assert.equal(empty.devices.nfc.tag, null);
+    await wait(60);
+    assert.deepEqual(r.snapshot(), empty);
+  } finally {
+    r.close();
+  }
+});
+
+test("4, 7 and 10 byte UIDs match across formats without folding symbolic tags", () => {
+  const r = make();
+  const [base] = r.snapshot().cartridges;
+  try {
+    for (const [tag, compact] of [
+      ["00:aa:bb:cc", "00AABBCC"],
+      ["04-ad-00-12-e3-a4-0f", "04AD0012E3A40F"],
+      ["01 02 03 04 05 06 07 08 09 0a", "0102030405060708090A"],
+    ]) {
+      r.saveCartridge({ ...base, tag });
+      r.handleHardwareInput({ type: "tag", tag: compact });
+      const bound = r.snapshot();
+      assert.equal(bound.activeCartridge, base.id);
+      assert.equal(bound.devices.nfc.tag, compact);
+      assert.equal(bound.cartridges[0].tag, compact);
+      r.handleHardwareInput({ type: "tag", tag });
+      assert.deepEqual(r.snapshot(), bound);
+      assert.throws(
+        () =>
+          r.saveCartridge({ ...base, id: "copy", tag: compact.toLowerCase() }),
+        /already assigned/,
+      );
+    }
+    r.saveCartridge({ ...base, tag: "MiX-demo" });
+    r.handleHardwareInput({ type: "tag", tag: "mix-demo" });
+    assert.equal(r.snapshot().activeCartridge, null);
+    r.handleHardwareInput({ type: "tag", tag: "MiX-demo" });
+    assert.equal(r.snapshot().activeCartridge, base.id);
+  } finally {
+    r.close();
+  }
+});
+
+test("a tag stays in the slot when a binding changes, is deleted or is restored", () => {
+  const r = make();
+  const [, focus, music] = r.snapshot().cartridges;
+  try {
+    r.handleHardwareInput({ type: "tag", tag: "DEADBEEF" });
+    const assigned = r.saveCartridge({ ...focus, tag: "de:ad:be:ef" });
+    assert.equal(assigned.activeCartridge, focus.id);
+    const timer = r.command({ type: "focus", running: true }).focusEndsAt;
+    assert.ok(timer);
+    r.saveCartridge({ ...focus, tag: "deadbeef" });
+    r.saveCartridge({ ...music, name: "Record player" });
+    assert.equal(r.snapshot().focusEndsAt, timer);
+    const changed = r.saveCartridge({ ...focus, tag: "11223344" });
+    assert.equal(changed.activeCartridge, null);
+    assert.equal(changed.devices.nfc.tag, "DEADBEEF");
+    assert.equal(changed.focusEndsAt, null);
+    assert.equal(changed.devices.screen.mood, "companion");
+    r.saveCartridge({ ...music, tag: "DEADBEEF" });
+    r.command({ type: "music", playing: true });
+    const removed = r.deleteCartridge(music.id);
+    assert.equal(removed.activeCartridge, null);
+    assert.equal(removed.devices.nfc.tag, "DEADBEEF");
+    assert.equal(removed.musicPlaying, false);
+    assert.equal(removed.devices.speaker.playing, false);
+    const restored = r.saveCartridge({ ...music, tag: "DEADBEEF" });
+    assert.equal(restored.activeCartridge, music.id);
+    assert.equal(restored.musicPlaying, false);
+    assert.equal(r.command({ type: "eject" }).devices.nfc.tag, null);
+  } finally {
+    r.close();
+  }
+});
+
+test("failed binding edits leave the current slot and timer intact", () => {
+  const r = new Robot(defaults(), () => {
+    throw new Error("Disk full");
+  });
+  try {
+    r.command({ type: "insert", id: "focus" });
+    const before = r.command({ type: "focus", running: true });
+    assert.throws(
+      () => r.saveCartridge({ ...before.cartridges[1], tag: "11223344" }),
+      /Disk full/,
+    );
+    assert.throws(() => r.deleteCartridge("focus"), /Disk full/);
+    assert.deepEqual(r.snapshot(), before);
+  } finally {
+    r.close();
+  }
+});
+
+test("legacy UID formats load canonically and conflicting files stay intact", () => {
+  const dir = mkdtempSync(join(tmpdir(), "robot-tags-"));
+  const store = new ConfigStore(dir);
+  try {
+    const config = defaults();
+    config.cartridges[0].tag = "a0-b1-c2-d3";
+    writeFileSync(store.file, JSON.stringify(config));
+    assert.equal(store.load().cartridges[0].tag, "A0B1C2D3");
+    config.cartridges[1].tag = "A0B1C2D3";
+    const conflict = JSON.stringify(config);
+    writeFileSync(store.file, conflict);
+    assert.throws(() => store.load(), /not been overwritten/);
+    assert.equal(readFileSync(store.file, "utf8"), conflict);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("NFC connection status updates once per transition and keeps slot state independent", () => {
+  const r = make();
+  try {
+    r.command({ type: "insert", id: "focus" });
+    const timer = r.command({ type: "focus", running: true }).focusEndsAt;
+    for (const status of ["connecting", "online", "offline"] as const) {
+      const before = r.snapshot().revision;
+      r.setNfcStatus(status);
+      r.setNfcStatus(status);
+      const snapshot = r.snapshot();
+      assert.equal(snapshot.devices.nfc.status, status);
+      assert.equal(snapshot.revision, before + 1);
+      assert.equal(snapshot.focusEndsAt, timer);
+    }
+  } finally {
+    r.close();
+  }
+});

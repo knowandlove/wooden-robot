@@ -1,17 +1,20 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Face from "../../components/Face";
 import { useRobot } from "../../components/useRobot";
 import { useLiveVoice } from "../../components/useLiveVoice";
 import { useLocalAccess } from "../../components/useLocalAccess";
 import { useCaptureStatus } from "../../components/useCaptureStatus";
 import MicrophoneStatus from "../../components/MicrophoneStatus";
+import CartridgeControls from "./CartridgeControls";
 import "./voice.css";
 export default function FacePage() {
-  const { robot, connected } = useRobot();
+  const { robot, connected, request } = useRobot();
+  const stopLoop = useRef<(() => void) | null>(null);
   const access = useLocalAccess();
   const sharedCapture = useCaptureStatus(access.ready && access.authenticated);
   const voice = useLiveVoice({
+    robot,
     enabled:
       access.ready && access.authenticated && connected && robot !== null,
     muted: robot?.devices.mic.muted ?? true,
@@ -60,6 +63,30 @@ export default function FacePage() {
       void lock?.release();
     };
   }, []);
+  const card = robot?.cartridges.find((c) => c.id === robot.activeCartridge);
+  const canUseCard =
+    access.ready &&
+    access.authenticated &&
+    connected &&
+    robot?.cartridgeContext &&
+    card &&
+    robot.devices.hub.connected &&
+    (!robot.devices.nfc.status ||
+      robot.devices.nfc.status === "online" ||
+      robot.devices.nfc.status === "simulated") &&
+    !voice.active &&
+    !voice.status?.active &&
+    !voice.status?.uncertain &&
+    voice.capture === "off" &&
+    sharedCapture?.capture === "off" &&
+    !robot.devices.mic.capturing &&
+    !robot.devices.speaker.playing &&
+    !robot.musicPlaying &&
+    (robot.state === "idle" || robot.state === "muted") &&
+    (card.mode !== "music" ||
+      (robot.state === "idle" &&
+        !robot.devices.mic.muted &&
+        robot.settings.volume > 0));
   const face = (
     <Face
       state={voice.active ? voice.state : (robot?.state ?? "idle")}
@@ -105,6 +132,7 @@ export default function FacePage() {
           aria-describedby="face-voice-description"
           aria-pressed={voice.active}
           onClick={() => {
+            stopLoop.current?.();
             setShowHint(false);
             void voice.toggle();
           }}
@@ -120,11 +148,29 @@ export default function FacePage() {
           again to end. Conversations end after a quiet pause.
         </span>
       )}
-      {notice && (
-        <p className="face-voice-message" role="status">
-          {notice}
-        </p>
-      )}
+      <div className="face-footer">
+        {canUseCard && robot && card && (
+          <CartridgeControls
+            key={`${robot.cartridgeContext}:${robot.settings.volume}:${robot.settings.screenRotation}`}
+            card={card}
+            volume={robot.settings.volume}
+            stopLoop={stopLoop}
+            endsAt={robot.focusEndsAt}
+            setFocus={(running) =>
+              request("/api/command", {
+                type: "focus",
+                running,
+                cartridgeContext: robot.cartridgeContext,
+              })
+            }
+          />
+        )}
+        {notice && (
+          <p className="face-voice-message" role="status">
+            {notice}
+          </p>
+        )}
+      </div>
     </main>
   );
 }

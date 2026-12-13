@@ -90,10 +90,21 @@ export function boolean(value: unknown, name: string): boolean {
     throw new Error(`${name} must be true or false.`);
   return value;
 }
+/** A PN532 UID is 4, 7 or 10 bytes. Keep other simulator labels case-sensitive. */
+export function nfcTag(value: unknown): string {
+  const tag = text(value, "NFC tag", 100);
+  const bytes = tag.replace(/^0x/i, "");
+  if (!/^[a-f\d]{2}(?:[\s:-]?[a-f\d]{2})+$/i.test(bytes)) return tag;
+  const hex = bytes.replace(/[\s:-]/g, "");
+  return [8, 14, 20].includes(hex.length) ? hex.toUpperCase() : tag;
+}
 export function cartridge(value: unknown, create = false): Cartridge {
   const c = object(value);
   const mode = c.mode;
-  if (!["companion", "focus", "music"].includes(String(mode)))
+  if (
+    typeof mode !== "string" ||
+    !["companion", "focus", "music"].includes(mode)
+  )
     throw new Error("Choose Companion, Focus, or Music mode.");
   const id =
     c.id === undefined && create
@@ -104,7 +115,7 @@ export function cartridge(value: unknown, create = false): Cartridge {
   return {
     id,
     name: text(c.name, "Name", 60),
-    tag: text(c.tag, "NFC tag", 100),
+    tag: nfcTag(c.tag),
     mode: mode as Cartridge["mode"],
     instructions: text(c.instructions, "Instructions", 2000, true),
     focusMinutes: number(c.focusMinutes, "Focus minutes", 1, 180),

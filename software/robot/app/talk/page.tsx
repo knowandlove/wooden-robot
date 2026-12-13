@@ -15,6 +15,7 @@ export default function TalkPage() {
   const signedIn = access.ready && access.authenticated;
   const sharedCapture = useCaptureStatus(signedIn);
   const voice = useLiveVoice({
+    robot,
     enabled: signedIn && connected && robot !== null,
     muted: robot?.devices.mic.muted ?? true,
     volume: robot?.settings.volume ?? 0.5,

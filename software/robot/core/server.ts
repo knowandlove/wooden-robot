@@ -3,13 +3,17 @@ import {
   type IncomingMessage,
   type ServerResponse,
 } from "node:http";
+import { randomUUID } from "node:crypto";
 import { resolve } from "node:path";
+import { cartridgeStation } from "./cartridge-station";
+import { startWindowsNfc } from "./nfc-windows";
 import { Robot } from "./robot";
 import { ConfigStore, object } from "./persistence";
 import { VoiceManager, VoiceError } from "./voice";
 import { sameSecret } from "../lib/local-access";
 import { CaptureRegistry } from "./capture";
 import type { CaptureReport } from "../shared/voice-state";
+import type { Snapshot } from "../shared/types";
 import { MemoryStore, MemoryError } from "./memory";
 
 const store = new ConfigStore(resolve(process.env.ROBOT_DATA_DIR ?? "data"));
@@ -34,6 +38,17 @@ const voice =
         configPath: process.env.ROBOT_VOICE_ENV_FILE,
       })
     : null;
+// A tap belongs to one activation, even if a card is removed and put back.
+// The station runs before the SSE listeners, including on active profile edits.
+let cartridgeContext = randomUUID();
+const station = cartridgeStation(robot, process.env, startWindowsNfc, () => {
+  cartridgeContext = randomUUID();
+  void voice?.stop().catch(() => {});
+});
+const voiceSnapshot = (snapshot: Snapshot) => ({
+  ...snapshot,
+  cartridgeContext,
+});
 const json = (res: ServerResponse, status: number, value: unknown) => {
   res.writeHead(status, {
     "Content-Type": "application/json",
@@ -171,20 +186,31 @@ const server = createServer(async (req, res) => {
             return json(res, 409, {
               error: "A fresh microphone capture report is required.",
             });
+          if (input.cartridgeContext !== cartridgeContext) {
+            const status = voice.status();
+            if (!status.configured)
+              return json(res, 503, { error: status.message });
+            return json(res, 409, {
+              error: "Cartridge changed. Tap to talk again.",
+            });
+          }
           const cartridge = snapshot.cartridges.find(
             (c) => c.id === snapshot.activeCartridge,
           );
-          return json(
-            res,
-            201,
-            await voice.start({
-              sdp: input.sdp,
-              clientId: input.clientId,
-              instructions:
-                cartridge?.instructions ||
-                "Be a warm, curious desk companion. Keep replies short.",
-            }),
-          );
+          const session = await voice.start({
+            sdp: input.sdp,
+            clientId: input.clientId,
+            instructions:
+              cartridge?.instructions ||
+              "Be a warm, curious desk companion. Keep replies short.",
+          });
+          if (input.cartridgeContext !== cartridgeContext) {
+            await voice.stop(session.id);
+            return json(res, 409, {
+              error: "Cartridge changed. Tap to talk again.",
+            });
+          }
+          return json(res, 201, session);
         }
         if (typeof input.id !== "string")
           return json(res, 400, { error: "A session ID is required." });
@@ -215,7 +241,7 @@ const server = createServer(async (req, res) => {
       return json(res, 404, { error: "Voice route not found." });
     }
     if (req.method === "GET" && url.pathname === "/api/state")
-      return json(res, 200, robot.snapshot());
+      return json(res, 200, voiceSnapshot(robot.snapshot()));
     if (req.method === "GET" && url.pathname === "/api/events") {
       res.writeHead(200, {
         "Content-Type": "text/event-stream",
@@ -224,9 +250,9 @@ const server = createServer(async (req, res) => {
         "X-Accel-Buffering": "no",
       });
       res.write("retry: 1500\n\n");
-      const send = (snapshot: unknown) => {
+      const send = (snapshot: Snapshot) => {
         if (res.writableLength > 1_000_000) return res.end();
-        res.write(`data: ${JSON.stringify(snapshot)}\n\n`);
+        res.write(`data: ${JSON.stringify(voiceSnapshot(snapshot))}\n\n`);
       };
       send(robot.snapshot());
       robot.on("snapshot", send);
@@ -263,20 +289,29 @@ const server = createServer(async (req, res) => {
         });
       if (req.method === "POST" && url.pathname === "/api/command") {
         const command = object(await body(req));
-        const snapshot = robot.command(command);
+        if (
+          (command.type === "focus" || command.type === "music") &&
+          (command.cartridgeContext !== undefined ||
+            process.env.ROBOT_NFC_DEVICE_ID?.trim()) &&
+          command.cartridgeContext !== cartridgeContext
+        )
+          return json(res, 409, { error: "Cartridge changed. Try again." });
+        const snapshot = station.command(command);
         if (
           (command.type === "mute" && command.muted === true) ||
-          (command.type === "hub" && command.connected === false) ||
-          command.type === "insert" ||
-          command.type === "eject"
+          (command.type === "hub" && command.connected === false)
         )
           void voice?.stop().catch(() => {});
-        return json(res, 200, snapshot);
+        return json(res, 200, voiceSnapshot(snapshot));
       }
       if (req.method === "POST" && url.pathname === "/api/cartridges")
-        return json(res, 200, robot.saveCartridge(await body(req)));
+        return json(res, 200, voiceSnapshot(station.save(await body(req))));
       if (req.method === "PATCH" && url.pathname === "/api/settings")
-        return json(res, 200, robot.saveSettings(await body(req)));
+        return json(
+          res,
+          200,
+          voiceSnapshot(robot.saveSettings(await body(req))),
+        );
       if (
         req.method === "DELETE" &&
         url.pathname.startsWith("/api/cartridges/")
@@ -284,8 +319,10 @@ const server = createServer(async (req, res) => {
         return json(
           res,
           200,
-          robot.deleteCartridge(
-            decodeURIComponent(url.pathname.slice("/api/cartridges/".length)),
+          voiceSnapshot(
+            robot.deleteCartridge(
+              decodeURIComponent(url.pathname.slice("/api/cartridges/".length)),
+            ),
           ),
         );
     }
@@ -314,6 +351,7 @@ let stopping = false;
 async function stop() {
   if (stopping) return;
   stopping = true;
+  station.close();
   const force = setTimeout(() => process.exit(1), 55000);
   force.unref();
   await voice?.shutdown().catch(() => {});

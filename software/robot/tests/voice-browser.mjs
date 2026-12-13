@@ -422,6 +422,7 @@ function installMediaFakes() {
   window.RTCPeerConnection = Peer;
   const snapshot = {
     revision: 1,
+    cartridgeContext: "activation-one",
     state: "idle",
     simulator: true,
     provider: "mock",
@@ -459,6 +460,11 @@ function installMediaFakes() {
     constructor() {
       super();
       this.readyState = 1;
+      mock.publishContext = (context) => {
+        snapshot.revision++;
+        snapshot.cartridgeContext = context;
+        emit(this, "message", { data: JSON.stringify(snapshot) });
+      };
       setTimeout(() => {
         if (this.readyState !== 1) return;
         emit(this, "open");
@@ -815,7 +821,59 @@ async function measureFace(directory) {
   }
 }
 
+async function testCartridgeStops(options = {}) {
+  for (const step of ["permission", "setup", "active"]) {
+    const f = await fixture({ ...options, delayCreate: step === "setup" });
+    try {
+      if (step === "permission")
+        await f.page.evaluate(() => {
+          window.voiceMock.deferMicrophone = true;
+        });
+      await f.start.click();
+      if (step === "permission") {
+        await f.page.waitForFunction(
+          () => !!window.voiceMock.resolveMicrophone,
+        );
+      } else if (step === "setup") {
+        for (let i = 0; i < 100 && !f.record.creates.length; i++)
+          await f.page.waitForTimeout(20);
+      } else await f.connected();
+      if (step !== "permission")
+        assert.equal(f.record.creates[0].cartridgeContext, "activation-one");
+
+      // An active profile edit rotates the activation even with the same card ID.
+      await f.page.evaluate(() =>
+        window.voiceMock.publishContext("activation-two"),
+      );
+      if (step === "permission") {
+        await f.page.locator('main[data-voice-phase="closing"]').waitFor();
+        await f.captured("requesting");
+        await f.page.evaluate(() => window.voiceMock.resolveMicrophone());
+      }
+      await f.page.waitForFunction(
+        () => window.voiceMock.stoppedInputTracks === 1,
+      );
+      f.releaseCreate?.();
+      await f.cleaned();
+      await f.reported("off");
+      if (step !== "permission") {
+        await waitForStops(f);
+        assert.equal(f.record.stops[0].id, "mock-session-1");
+      }
+      await f.page.locator('main[data-voice-phase="idle"]').waitFor();
+      assert.equal(f.record.creates.length, step === "permission" ? 0 : 1);
+      assert.equal(await f.page.evaluate(() => window.voiceMock.mediaCalls), 1);
+      console.log(
+        `PASS cartridge change cancels ${step} without reopening audio`,
+      );
+    } finally {
+      await f.close();
+    }
+  }
+}
+
 async function testVoice() {
+  await testCartridgeStops();
   {
     const f = await fixture();
     try {
@@ -1476,6 +1534,7 @@ async function assertPhoneIdle(f) {
 
 async function testPhoneVoice() {
   const phone = { path: "/talk", viewport: { width: 390, height: 844 } };
+  await testCartridgeStops({ ...phone, remoteOwner: true });
   const screenshots = await mkdtemp(
     join(tmpdir(), "robot-phone-voice-images-"),
   );

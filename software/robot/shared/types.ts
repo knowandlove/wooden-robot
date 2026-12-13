@@ -18,6 +18,8 @@ export interface Settings {
 }
 export interface Snapshot {
   revision: number;
+  // Opaque per-activation value attached to HTTP and event-stream snapshots.
+  cartridgeContext?: string;
   state: RobotState;
   simulator: true;
   provider: string;
@@ -41,7 +43,11 @@ export interface Snapshot {
       rotation: ScreenRotation;
       connected: boolean;
     };
-    nfc: { tag: string | null };
+    nfc: {
+      tag: string | null;
+      linkable?: boolean;
+      status?: "simulated" | "connecting" | "online" | "offline";
+    };
     hub: { connected: boolean };
   };
   focusEndsAt: number | null;

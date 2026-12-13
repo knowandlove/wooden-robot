@@ -1,7 +1,13 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
-import type { RobotState } from "../shared/types";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
+import type { RobotState, Snapshot } from "../shared/types";
 import type { CaptureState, VoiceLevels } from "../shared/voice-state";
 import type { ReasoningStatus } from "../core/reasoning";
 
@@ -151,10 +157,12 @@ async function audioDiagnostics(run: RunningVoice) {
 
 /** A tap owns one short-lived voice connection. Nothing captures audio at rest. */
 export function useLiveVoice({
+  robot,
   enabled,
   muted,
   volume,
 }: {
+  robot: Snapshot | null;
   enabled: boolean;
   muted: boolean;
   volume: number;
@@ -167,8 +175,9 @@ export function useLiveVoice({
   const levels = useRef<VoiceLevels>({ inputLevel: 0, outputLevel: 0 });
   const running = useRef<RunningVoice | null>(null);
   const mounted = useRef(true);
-  const options = useRef({ enabled, muted, volume, status });
-  options.current = { enabled, muted, volume, status };
+  const cartridgeContext = robot?.cartridgeContext;
+  const options = useRef({ enabled, muted, volume, status, cartridgeContext });
+  options.current = { enabled, muted, volume, status, cartridgeContext };
 
   const stopMicrophone = useCallback((run: RunningVoice) => {
     run.microphone?.getTracks().forEach((track) => track.stop());
@@ -280,6 +289,14 @@ export function useLiveVoice({
     const run = running.current;
     if (run) void finish(run, "Conversation ended. Tap to talk again.");
   }, [finish]);
+
+  // Stop before painting the new mode, even mid-permission or SDP negotiation.
+  // The existing late-grant and late-session handlers finish disposal. Only a
+  // new tap may create another connection. Unrelated snapshots keep this ID.
+  useLayoutEffect(() => {
+    const run = running.current;
+    if (run) void finish(run, "Cartridge changed. Tap to talk again.", true);
+  }, [cartridgeContext, finish]);
 
   useEffect(() => {
     if (!enabled) {
@@ -628,6 +645,7 @@ export function useLiveVoice({
       const result = await request("session", {
         sdp,
         clientId: run.clientId,
+        cartridgeContext: current.cartridgeContext,
       });
       if (typeof result.id !== "string")
         throw new Error("Invalid voice session response.");
