@@ -7,6 +7,10 @@ OUT='/home/claude/robot/fab/kit4a'
 F=dict(w=198.0,h=141.0,r=16.0, win=(156.0,88.0,4.0), pocket=(167.0,110.0,0.8), earbay=(167.0,128.0,0.8),
        conn=(-12.0,46.0),
        screws=[(0,62.0),(0,-62.0),(-91.0,0),(91.0,-40.0)], pilot=2.0, clear=3.4)
+# As built, 6 Dec 2026: one more 2.54 mm basswood layer glued over L1 (fab/faceboard, option "heavier-bottom").
+# Same outline; window 147 x 81.5 r4, centred left-right, 2.25 mm above centre (wood 25.5 sides, 27.5 top, 32 bottom).
+# The face is now 2.54 mm further forward (w = +2.54 in frame-local coordinates). Nothing printed touches it.
+F['overlay']=dict(t=2.54, win=(147.0,81.5,4.0), win_cy=2.25)
 def rr(w,h,r,cx=0,cy=0): return sbox(cx-w/2+r,cy-h/2+r,cx+w/2-r,cy+h/2-r).buffer(r,resolution=24) if r>0 else sbox(cx-w/2,cy-h/2,cx+w/2,cy+h/2)
 outer=rr(F['w'],F['h'],F['r']);pocket=rr(*F['pocket'])
 earbay=unary_union([pocket]+[sbox(min(sx*52,sx*83.5),min(sy*55,sy*64),max(sx*52,sx*83.5),max(sy*55,sy*64)) for sx in(-1,1) for sy in(-1,1)])

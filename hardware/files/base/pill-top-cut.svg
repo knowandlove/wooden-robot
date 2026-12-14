@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="200.00mm" height="300.00mm" viewBox="0 0 200.00 300.00">
+<!-- Pill base wood top: cut every red line in 2.54 mm basswood. Two pieces, each 146 x 194 mm. Place the file so the wood grain runs UP the page (across the short width of each piece). Top piece = upper layer (the one you see). Bottom piece = lower layer (has 4 small holes). Same settings as the slats. -->
+<g fill="none" stroke="#ff0000" stroke-width="0.1">
+<!-- upper layer (shows): no small holes -->
+<rect x="166.350" y="53.950" width="16.600" height="44.100" rx="1.0" ry="1.0"/>
+<path d="M88.510,110.167 L91.113,112.770 L96.770,107.113 L94.167,104.510 A44.5,44.5 0 0 0 94.167,47.490 L96.770,44.887 L91.113,39.230 L88.510,41.833 A44.5,44.5 0 0 0 31.490,41.833 L28.887,39.230 L23.230,44.887 L25.833,47.490 A44.5,44.5 0 0 0 25.833,104.510 L23.230,107.113 L28.887,112.770 L31.490,110.167 A44.5,44.5 0 0 0 88.510,110.167 Z"/>
+<path d="M124.000,3.000 A73.0,73.0 0 0 1 124.000,149.000 L76.000,149.000 A73.0,73.0 0 0 1 76.000,3.000 Z"/>
+<!-- lower layer (hidden): 4 small peg holes -->
+<circle cx="180.590" cy="187.740" r="1.350"/>
+<circle cx="180.590" cy="260.260" r="1.350"/>
+<circle cx="47.900" cy="162.940" r="1.350"/>
+<circle cx="47.900" cy="285.060" r="1.350"/>
+<rect x="166.350" y="201.950" width="16.600" height="44.100" rx="1.0" ry="1.0"/>
+<path d="M88.510,258.167 L91.113,260.770 L96.770,255.113 L94.167,252.510 A44.5,44.5 0 0 0 94.167,195.490 L96.770,192.887 L91.113,187.230 L88.510,189.833 A44.5,44.5 0 0 0 31.490,189.833 L28.887,187.230 L23.230,192.887 L25.833,195.490 A44.5,44.5 0 0 0 25.833,252.510 L23.230,255.113 L28.887,260.770 L31.490,258.167 A44.5,44.5 0 0 0 88.510,258.167 Z"/>
+<path d="M124.000,151.000 A73.0,73.0 0 0 1 124.000,297.000 L76.000,297.000 A73.0,73.0 0 0 1 76.000,151.000 Z"/>
+</g>
+</svg>
