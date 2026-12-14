@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="50.0mm" height="213.0mm" viewBox="0 0 50.0 213.0">
+<g fill="none" stroke="#ff0000" stroke-width="0.1">
+<rect x="5.00" y="5.00" width="40.00" height="65.00" rx="5.0" ry="5.0"/>
+<rect x="9.95" y="6.50" width="8.10" height="3.10" rx="0.3" ry="0.3"/>
+<rect x="31.95" y="6.50" width="8.10" height="3.10" rx="0.3" ry="0.3"/>
+<circle cx="25.00" cy="25.00" r="13.000"/>
+<rect x="5.00" y="74.00" width="40.00" height="65.00" rx="5.0" ry="5.0"/>
+<rect x="9.95" y="75.50" width="8.10" height="3.10" rx="0.3" ry="0.3"/>
+<rect x="31.95" y="75.50" width="8.10" height="3.10" rx="0.3" ry="0.3"/>
+<circle cx="25.00" cy="94.00" r="13.000"/>
+<rect x="5.00" y="143.00" width="40.00" height="65.00" rx="5.0" ry="5.0"/>
+<rect x="9.95" y="144.50" width="8.10" height="3.10" rx="0.3" ry="0.3"/>
+<rect x="31.95" y="144.50" width="8.10" height="3.10" rx="0.3" ry="0.3"/>
+<circle cx="25.00" cy="163.00" r="13.000"/>
+</g>
+<g fill="none" stroke="#0000ff" stroke-width="0.1">
+
+</g>
+</svg>

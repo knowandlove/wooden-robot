@@ -1,4 +1,4 @@
-# Wooden Robot — Hardware Contract v2.2
+# Wooden Robot — Hardware Contract v2.2.1
 **Owner: Claude (hardware). Software agents: read only.**
 
 This is the source of truth for hardware. Everything described here is owned,
@@ -8,6 +8,10 @@ If something here is wrong or blocks you, raise it in `REQUESTS.md` — do not
 quietly design around it. See `AGENTS.md` for how the repo is divided.
 
 ### Changelog
+- **v2.2.1** (13 Dec 2026) — no change for software. Height corrected to
+  288 mm. §5 build status brought up to date from Jason's answers on 13 Dec.
+  The CAD source and every current print and cut file are now in `hardware/`
+  (see `hardware/README.md`).
 - **v2.2** (9 Dec 2026) — brought in line with what Jason decided on 9 Dec.
   **Camera settled:** a small Arducam USB board camera inside the top hat; the
   Facecam is out. **Screen case rebuilt** in wood (same screen, nothing changes
@@ -41,7 +45,7 @@ quietly design around it. See `AGENTS.md` for how the repo is divided.
 
 ## 1. What the robot is
 
-A wooden smart-home countertop robot, about 13 in (329 mm) tall with its hat.
+A wooden smart-home countertop robot, about 11.3 in (288 mm) tall with its hat.
 From the bottom up:
 
 - **The Yoga Mini** — a 130 mm aluminium puck, 48.6 mm tall. The robot's only
@@ -166,19 +170,28 @@ will not reply. That is the first thing to check when the motor seems dead.
 
 ---
 
-## 5. Physical build status (9 Dec 2026)
+## 5. Physical build status (13 Dec 2026)
 
-- **Motor on the desk:** motor, board and 5 V supply are here. The cable that
-  joins the supply to the board's round jack is not: until it arrives, the first
-  bench test may run on a 5 V 1 A adapter, bare motor, low torque, slow moves.
-- **Neck with the motor:** designed, files with Jason, not printed (his printer
-  is down). Until it is printed the head does not turn; the head can stand on
-  the earlier fixed neck.
-- **Head:** the all-wood case is being cut and glued.
-- **Hat cam and NFC reader holder:** designed, waiting for the printer.
-- **Base:** frame, slats, wood top and cartridge cup files are with Jason.
-- **To buy:** the USB-C-to-barrel cable, a USB hub, longer wires for the reader.
-- Cartridges: cut earlier; they still need a pocket for the NFC sticker.
+- **Assembled:** base, neck, all-wood head and hat cam stand together on the
+  Yoga. The screen has been lit in the head.
+- **Neck and motor:** the motor neck is printed and the motor is inside it. The
+  motor has never been powered or tested, so it went in without being centred:
+  where "facing front" sits in motor steps is not known. The first powered step
+  is §8 question 7 (set "facing front" with the head held straight). Read the
+  position before any move. Never count a bench test as passed until one runs.
+- **Head:** the all-wood case is built. When lit, its window hides the screen's
+  black band.
+- **Base:** built. The cartridge cup is in, pushed up from below as designed.
+- **NFC reader:** seated in its printed holder on the cup's front. Its four
+  wires to the USB serial adapter are not connected yet.
+- **Bought since 9 Dec:** the USB-C-to-barrel cable for the motor's supply, a
+  USB hub, and jumper wires for the reader.
+- **Motor board, hub, reader adapter:** behind the base for now. A home inside
+  the base is still being decided; it does not matter to software.
+- **Cartridges:** the version with the NFC sticker pocket and magnet slots is in
+  `hardware/files/cart/`.
+- **Files:** every current print and cut file is in `hardware/files/`; the CAD
+  that makes them is in `hardware/cad/`.
 
 ---
 
